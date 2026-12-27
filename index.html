@@ -1,0 +1,87 @@
+<!doctype html>
+<html lang="ru">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <meta name="theme-color" content="#030202">
+  <meta name="description" content="Иречук Егор — SOC L1. Портфолио.">
+  <title>Иречук Егор — SOC L1</title>
+  <link rel="icon" href="assets/monogram.svg" type="image/svg+xml">
+  <link rel="preload" href="assets/manrope.woff2" as="font" type="font/woff2" crossorigin>
+  <link rel="preload" href="assets/montserrat.woff2" as="font" type="font/woff2" crossorigin>
+  <link rel="preload" href="assets/montserrat-latin.woff2" as="font" type="font/woff2" crossorigin>
+  <link rel="preload" href="assets/radiance-4k.webp" as="image" fetchpriority="high">
+  <link rel="stylesheet" href="style.css">
+  <script src="starlight.js" defer></script>
+  <script src="motion.js" defer></script>
+  <script src="main.js" defer></script>
+  <script src="lens.js" defer></script>
+  <script src="globe.js" defer></script>
+  <script src="worlds.js" defer></script>
+  <script src="passage.js" defer></script>
+</head>
+<body>
+  <div id="home" class="viewport" data-page="home">
+    <div class="space" aria-hidden="true">
+      <div class="sky">
+        <img class="horizon" src="assets/radiance-4k.webp" width="3840" height="2160" alt="" fetchpriority="high">
+      </div>
+      <canvas class="stars"></canvas>
+      <canvas class="plasma"></canvas>
+      <div class="vessel">
+        <img src="assets/ship.webp" alt="" width="1774" height="887">
+        <canvas class="exhaust" width="400" height="160"></canvas>
+      </div>
+    </div>
+
+    <header>
+      <a class="brand" aria-label="Иречук Егор — главная" href="#home" data-section="home">
+        <svg viewBox="0 0 87 59" fill="none" stroke="currentColor" stroke-width="5.6" aria-hidden="true">
+          <path d="M4 5v46L45 8h38M45 8v43h38M45 29.5h29"/>
+        </svg>
+      </a>
+      <nav aria-label="Навигация">
+        <a href="#projects" data-section="projects">Проекты</a>
+        <a href="#about" data-section="about">Обо мне</a>
+        <a href="#contact" data-section="contact" class="contact"><span>Связаться</span><svg viewBox="0 0 18 18" fill="none" stroke="currentColor" stroke-width="1.6" aria-hidden="true"><path d="M2 16 15.5 2.5M2.5 2.5h13v13"/></svg></a>
+      </nav>
+    </header>
+
+    <main class="intro">
+      <h1 tabindex="-1"><span>Иречук</span> <span>Егор</span></h1>
+      <p class="role">SOC L1</p>
+      <a href="#projects" data-section="projects" class="explore">
+        <span class="orbit"><svg viewBox="0 0 28 28" fill="none" stroke="currentColor" stroke-width="1.5" aria-hidden="true"><path d="M4 4 24 24M7 24h17V7"/></svg></span>
+        <span class="label">Смотреть проекты</span>
+      </a>
+    </main>
+    <main class="chapter" hidden>
+      <div class="cosmos" aria-hidden="true">
+        <canvas class="night"></canvas>
+        <canvas class="globe"></canvas>
+        <canvas class="emission"></canvas>
+      </div>
+      <h1 tabindex="-1"></h1>
+      <a href="#home" data-section="home" class="explore back">
+        <span class="orbit"><svg viewBox="0 0 28 28" fill="none" stroke="currentColor" stroke-width="1.5" aria-hidden="true"><path d="M26 14H2m10-10L2 14l10 10"/></svg></span>
+        <span class="label">На главную</span>
+      </a>
+    </main>
+    <button class="motion-control" type="button" aria-label="Приостановить анимацию" aria-keyshortcuts="Space">
+      <svg viewBox="0 0 48 48" class="motion-icon" aria-hidden="true">
+        <path class="play" fill="currentColor" d="M17 11 36 24 17 37Z"/>
+        <path class="pause" fill="none" stroke="currentColor" stroke-width="3.5" d="M19 11V37M29 11V37"/>
+      </svg>
+    </button>
+  </div>
+  <div hidden aria-hidden="true">
+    <img id="pulsar" src="assets/pulsar.webp" alt="" fetchpriority="low" decoding="async">
+    <img id="sirius" src="assets/sirius.webp" alt="" fetchpriority="low" decoding="async">
+    <img id="saturn" src="assets/saturn.webp" alt="" fetchpriority="low" decoding="async">
+  </div>
+  <div class="passage" aria-hidden="true" hidden>
+    <canvas class="lens"></canvas>
+    <canvas class="flight"></canvas>
+  </div>
+</body>
+</html>
