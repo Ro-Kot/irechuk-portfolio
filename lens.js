@@ -92,6 +92,7 @@ window.createLens = function createLens(output) {
     paint.fillRect(0,0,width,height);
     if ($('.intro').hidden) {
       paint.drawImage($('.night'),0,0,width,height);
+      window.chapterSky.capture(paint);
       words(paint,$('.chapter h1'));
     } else {
       background();

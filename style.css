@@ -247,8 +247,10 @@ h1 span:last-child { margin-left: -.065em; transform: scaleX(1.048) }
   background: #010101;
 }
 .cosmos { pointer-events: none; user-select: none; overflow: hidden }
-.globe, .emission { position: absolute; display: block }
+.globe, .flux, .emission { position: absolute; display: block }
 .emission { mix-blend-mode: screen }
+[data-page="projects"] .emission { mix-blend-mode: normal }
+[data-page="projects"] .cosmos::after { content: ""; position: absolute; inset: 0 0 auto; height: 17%; background: linear-gradient(#000a, transparent) }
 .motion-control { z-index: 1 }
 .viewport[data-page="contact"] .chapter h1 { font-size: min(8.95vw, 17vh) }
 .chapter h1 {

@@ -3,6 +3,8 @@
   const $=q=>document.querySelector(q);
   const viewport=$('.viewport'), sky=$('.night'), effects=$('.emission'), surface=$('.globe');
   const background=sky.getContext('2d',{alpha:false}), ctx=effects.getContext('2d');
+  let flux=$('.flux');
+  let magnet, slow=false;
   const bodies={
     projects:{kind:0,image:$('#pulsar'),cx:615,cy:619,r:110,color:[204,164,255],size:.68,offset:.71},
     about:{kind:1,image:$('#sirius'),cx:619,cy:618,r:467,color:[115,192,255],size:.535,offset:.713},
@@ -22,11 +24,15 @@
   let active, globe, page, w, h, x, y, d, scale, unit, pixel;
   let raf, start, last, awake=false, ready=false, clock=0, limited=false;
   const time=[0,0,0];
+  function sizeMagnet() {
+    const native=Math.min(2816,d*scale);
+    const size=slow && window.orbitScene.moving?Math.min(native,1360):native;
+    magnet.resize(size,y-active.cy*unit>0 || y+(1254-active.cy)*unit<h);
+  }
   function location() {
     const rect=viewport.getBoundingClientRect();
     w=rect.width; h=rect.height;
     const portrait=w/h<1.04;
-    const small=w/h<.8;
     const pulsar=active.kind===0;
     if (portrait) {
       x=w*(pulsar?.527:.521);
@@ -48,6 +54,11 @@
     const radius=active.r*unit;
     Object.assign(surface.style,{left:(x-radius)+'px',top:(y-radius)+'px',width:radius*2+'px',height:radius*2+'px'});
     sky.width=Math.round(w*scale); sky.height=Math.round(h*scale);
+    effects.hidden=pulsar && !!magnet?.integrated;
+    if(effects.hidden) {
+      effects.width=effects.height=1;
+      return;
+    }
     const sw=active.kind===2?2*d:d;
     const width=Math.min(w,sw), height=Math.min(h,d);
     const left=Math.max(0,Math.min(w-width,x-sw*.5));
@@ -58,27 +69,23 @@
   }
 
   function paint() {
+    if(ready && active.kind===0)initMagnet();
     location();
     const c=background, W=sky.width,H=sky.height;
     c.setTransform(1,0,0,1,0,0);
     c.fillStyle='#010101';
     c.fillRect(0,0,W,H);
-    if(ready) {
+    flux.hidden=active.kind!==0 || !ready;
+    if(ready && active.kind===0) {
+      Object.assign(flux.style,{left:(x-active.cx*unit)+"px",top:(y-active.cy*unit)+"px",width:d+"px",height:d+"px"});
+      sizeMagnet();
+    }
+    if(ready && active.kind!==0) {
       c.save();
       c.scale(scale,scale);
       c.imageSmoothingQuality='high';
       const outer=active.kind===2?d:0;
       c.drawImage(active.image,x-active.cx*unit-outer*.5,y-active.cy*unit,d+outer,d);
-      // The two beams taper into space on portrait displays.
-      if(active.kind===0 && h>d) {
-        const a=y-active.cy*unit, b=a+d;
-        for(const [edge,sign] of [[a,1],[b,-1]]) {
-          const g=c.createLinearGradient(0,edge,0,edge+sign*d*.146);
-          g.addColorStop(0,'#010101');g.addColorStop(1,'#01010100');
-          c.fillStyle=g;
-          c.fillRect(0,edge-(sign<0?d*.146:1),w,d*.146+1);
-        }
-      }
       c.restore();
     }
     const rand=randomFrom(5812305+active.kind*751);
@@ -132,7 +139,7 @@
     stamp.fillStyle=glow;
     stamp.fillRect(0,0,128,128);
     surface.hidden=true;
-    if (ready && globe) {
+    if (ready && active.kind!==0 && globe) {
       try { globe.set(active,Math.min(2*radius,limited?850:2020)); }
       catch { globe=null;surface.hidden=true; }
     }
@@ -153,56 +160,32 @@
   }
 
   function pulsar(t) {
+    // The projected outflow follows the same inclined magnetic poles as
+    // the field. Light pulses move outwards, not in unison along the beam.
+    const pulse=.5+.5*cos(t*2.47);
     ctx.save();
-    // Two opposite polar outflows. Particles follow helices around the
-    // magnetic axis, with light propagation delayed along the beam.
-    ctx.rotate(-1.013);
-    ctx.strokeStyle='#e2d5ff';
-    const pulse=.5+.5*cos(t*3.35);
-    for(let i=0;i<560;i++){
-      const [a,b,c,e,f,k]=field[i];
+    ctx.strokeStyle='#e7d6ff';
+    for (let i=0;i<460;i++) {
+      const [a,b,c,q,f,k]=field[i];
       const side=i%2?1:-1;
-      const travel=(a+t*(.345+c*.21))%1;
-      const length=112+travel*680;
-      const phase=t*2.35+b*tau-.005*length;
-      const width=(6+.058*(length-112))*(.15+.94*f);
-      const vertical=sin(phase)*width+length*.011*cos(t*1.8-length*.004);
-      const strength=clamp(travel*21)*clamp((1-travel)*4.5)*(.55+.45*sin(t*3.35-length*.019))*(.11+.41*e);
-      const trail=3+17*k;
-      streak(side*length,side*vertical,side*(length-trail),side*(vertical+.01*trail*width*cos(phase)),.32+1.6*e,strength);
-      if(k>.91)halo(side*length,side*vertical,4+10*f,strength*.54);
+      const z=(a+t*(.21+.116*c))%1;
+      const m=side*(109+z*649);
+      const yaw=magnet.angle(t,Math.abs(m));
+      const ca=cos(yaw),sa=sin(yaw);
+      const v=(6+.051*(Math.abs(m)-108))*(.12+f)*sin(2.58*t+b*tau-.005*Math.abs(m));
+      const ex=m*sa+v*ca,ey=v*sa-m*ca;
+      const length=(2+19*q)*side;
+      const gain=clamp(z*13)*clamp((1-z)*4.5)*(.62+.38*sin(t*2.47-Math.abs(m)*.018));
+      streak(ex,ey,ex-sa*length,ey+ca*length,.45+1.05*k,gain*(.04+.28*f));
     }
-    for (const side of [-1,1]) {
-      halo(side*114,0,66+23*pulse,.49+.48*pulse);
-      halo(side*132,0,174,.081+.13*pulse);
-      const q=112+(t*235)%608;
-      halo(side*q,side*q*.012*cos(t*2),49+q*.029,.38*clamp((720-q)/160));
-    }
-    // A dipole field has r = L sin²(theta). Individual streamlines are
-    // projected at different azimuths and precess around the polar axis.
-    ctx.strokeStyle='#dfbaff';
-    for(let i=560;i<1440;i++){
-      const [a,b,c,e,f,k,v]=field[i];
-      const distance=175+452*b;
-      const turn=tau*f+.141*t;
-      const proj=.65+.35*cos(turn);
-      const handedness=i%2 ? 1 : -1;
-      const z=(a+t*(.112+.075*k))%1;
-      const angle=.29+2.55*z;
-      const s=sin(angle), co=cos(angle);
-      const r=distance*s*s;
-      const u=r*co*1.34;
-      const v0=handedness*r*s*proj;
-      if(u*u+v0*v0<12100)continue;
-      const delta=.004+e*.026;
-      const uu=u+(2*co*co-s*s)*s*distance*1.34*delta;
-      const vv=v0+handedness*3*distance*s*s*co*proj*delta;
-      const gain=(.032+.24*c**3)*(.68+.32*cos(turn))*clamp(1.3-.83*b);
-      streak(u,v0,uu,vv,.46+1.38*v,gain);
-      if(k>.965)halo(u,v0,9+c*23,gain*1.23);
+    const a=magnet.angle(t,113);
+    ctx.rotate(a-Math.PI/2);
+    for(const side of [-1,1]) {
+      halo(side*113,0,67+19*pulse,.63+.35*pulse);
+      halo(side*127,0,149,.14+.095*pulse);
     }
     ctx.restore();
-    halo(0,0,199,.063+.11*pulse);
+    halo(0,0,173,.041+.072*pulse);
   }
 
   function stellar(t) {
@@ -285,7 +268,9 @@
   }
 
   function render() {
-    globe?.draw(clock);
+    if(active.kind===0)magnet.draw(clock);
+    else globe?.draw(clock);
+    if(effects.hidden)return;
     ctx.save();
     ctx.resetTransform();
     ctx.clearRect(0,0,effects.width,effects.height);
@@ -303,7 +288,13 @@
     const delta=start ? Math.min((now-start)*.001,.13):0;
     clock+=delta;
     last=start=now;
-    if(!limited && globe && surface.width>856 && delta>0) {
+    if (active.kind===0 && flux.width>1360 && !slow && delta>0) {
+      measured+=delta;
+      if(++frames===9) {
+        if(measured/frames>.059){slow=true;sizeMagnet();}
+        frames=0;measured=0;
+      }
+    } else if(active.kind!==0 && !limited && globe && surface.width>856 && delta>0) {
       measured+=delta;
       if(++frames===9) {
         if(measured/frames>.051){
@@ -333,7 +324,7 @@
     }
     clock=time[active.kind];
     frames=measured=0;
-    if (globe===undefined) {
+    if (active.kind!==0 && globe===undefined) {
       try { globe=window.createGlobe(surface); } catch { globe=null; }
     }
     if (window.orbitScene.software)limited=true;
@@ -354,10 +345,52 @@
     resize=requestAnimationFrame(()=>{if(active)paint();});
   });
   document.addEventListener('visibilitychange',sync);
-  document.addEventListener('scenemotion',sync);
+  document.addEventListener('scenemotion',()=>{
+    if(active?.kind===0 && ready && slow && awake && !document.hidden) {
+      sizeMagnet();
+      render();
+    }
+    sync();
+  });
   window.addEventListener('pageshow',sync);
   window.addEventListener('pagehide',()=>cancelAnimationFrame(raf));
+  function fallbackMagnet() {
+    const old=flux;
+    flux=old.cloneNode(false);
+    old.replaceWith(flux);
+    magnet=window.createMagnetosphere(flux,bodies.projects.image,true);
+  }
+  function initMagnet() {
+    if(magnet)return;
+    try {
+      magnet=window.createMagnetosphere(flux,bodies.projects.image);
+      if(magnet.integrated)flux.addEventListener('webglcontextlost',()=>{
+        fallbackMagnet();
+        if(active?.kind===0 && ready){paint();sync();}
+      },{once:true});
+    } catch {fallbackMagnet();}
+  }
+  function prime() {
+    bodies.projects.image.decode().then(()=>{
+      if(magnet)return;
+      initMagnet();
+      if(magnet.integrated) {
+        magnet.resize(96,true);
+        magnet.draw(0);
+      }
+    }).catch(()=>{});
+  }
+  if ("requestIdleCallback" in window) requestIdleCallback(prime,{timeout:1600});
+  else setTimeout(prime,600);
   window.chapterSky={
+    capture(c){
+      if(active?.kind!==0 || !ready)return;
+      magnet.draw(clock);
+      c.save();
+      if(!magnet.integrated)c.globalCompositeOperation='screen';
+      c.drawImage(flux,x-active.cx*unit,y-active.cy*unit,d,d);
+      c.restore();
+    },
     show, setRunning(value){ awake=value;sync(); },
     prepare(page){ bodies[page]?.image.decode().catch(()=>{}); }
   };
