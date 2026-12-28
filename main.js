@@ -19,15 +19,39 @@
 
   // Until a scene is needed its image has no src, so a direct link only
   // downloads that scene. Keep one decode operation per image in flight.
-  const decoding=new WeakMap();
+  const decoding=new WeakMap(), decoded=new WeakMap();
+  // Sending an HTMLImageElement directly to texImage2D can trigger a
+  // second, synchronous WebP decode. Decode a Blob off the rendering path
+  // and share the resulting bitmap across WebGL, the lens and Canvas.
+  async function loadPlate(image,priority) {
+    const url=image.dataset.src;
+    const displayed=image===picture || image===hull;
+    const remote=/^https?:$/.test(location.protocol);
+    if(window.createImageBitmap && (remote || url.startsWith('data:'))) {
+      try {
+        const response=await fetch(url,{priority});
+        if(!response.ok)throw Error('Image HTTP '+response.status);
+        const blob=await response.blob();
+        if(displayed)image.src=URL.createObjectURL(blob);
+        const bitmap=await createImageBitmap(blob);
+        if(displayed)await image.decode();
+        return bitmap;
+      } catch {
+        // Some engines restrict fetch or ImageBitmap on local files.
+      }
+    }
+    image.fetchPriority=priority;
+    image.src=url;
+    await image.decode();
+    return image;
+  }
+  window.platePixels=image=>decoded.get(image);
   window.requestPlate=function requestPlate(image,priority='high') {
-    if(!image.hasAttribute('src')){
-      image.fetchPriority=priority;
-      image.src=image.dataset.src;
-    } else if(priority==='high')image.fetchPriority='high';
     if(decoding.has(image))return decoding.get(image);
-    const queued=image.decode().catch(error=>{
-      if(image.naturalWidth)return;
+    const queued=loadPlate(image,priority).then(source=>{
+      decoded.set(image,source);
+      return source;
+    }).catch(error=>{
       decoding.delete(image);
       image.removeAttribute('src');
       throw error;
@@ -177,11 +201,12 @@
     }
     return window.requestPlate(picture,priority).then(launch).catch(()=>{});
   }
-  function launch() {
+  function launch(texture) {
     if (disk || !window.createAccretionDisk || !picture.naturalWidth) return;
-    disk = window.createAccretionDisk($('.plasma'), picture);
+    disk = window.createAccretionDisk($('.plasma'),texture);
     disk.resize();
     disk.draw(time*diskRate);
+    picture.setAttribute('data-ready','');
   }
   if(!suspended) {prepare();resize();}
   sync();

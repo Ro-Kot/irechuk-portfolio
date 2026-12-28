@@ -368,7 +368,7 @@
   }
   function prepareDestination(page,priority) {
     if(page===current)return;
-    if(page==='home')scene.prepare(priority).then(lens.prepareTextures);
+    if(page==='home')scene.prepare(priority);
     else skies.prepare(page,priority);
   }
   document.querySelectorAll('a[data-section]').forEach(a => {
@@ -409,7 +409,6 @@
   scene.suspend(current!=='home');
   skies.setRunning(true);
   // Warm up the two small procedural resources outside the first click.
-  lens.prepareTextures();
   const prepare=()=>{ if(scene.moving){ bakeLight(); lens.setup(); } };
   if('requestIdleCallback' in window) requestIdleCallback(prepare,{timeout:1300});
   else setTimeout(prepare,350);

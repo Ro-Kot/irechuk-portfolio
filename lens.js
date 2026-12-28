@@ -8,22 +8,7 @@ window.createLens = function createLens(output) {
   const $ = query => document.querySelector(query);
   const rect = el => el.getBoundingClientRect();
   const surface = document.createElement('canvas');
-  let paint, width, height, from, renderer, hullTexture, skyTexture;
-
-  // Decode the two plates in advance to avoid doing this on a first click.
-  function prepareTextures() {
-    if (!window.createImageBitmap) return;
-    const img = $('.vessel img'), sky = $('.horizon');
-    if (!sky.hasAttribute('src') || hullTexture && skyTexture) return;
-    if (sky.naturalWidth && sky.naturalWidth<=1536) return;
-    img.decode().then(() => createImageBitmap(img,{
-      resizeWidth:512, resizeHeight:256, resizeQuality:'high'
-    })).then(bitmap=>{ hullTexture=bitmap; }).catch(()=>{});
-    const pixels = Math.min(3840,Math.max(1536,Math.round(sky.getBoundingClientRect().width*devicePixelRatio)));
-    sky.decode().then(() => createImageBitmap(sky,{
-      resizeWidth:pixels, resizeHeight:Math.round(pixels*9/16), resizeQuality:'high'
-    })).then(bitmap=>{ skyTexture=bitmap; }).catch(()=>{});
-  }
+  let paint, width, height, from, renderer;
 
   function words(ctx, el) {
     const css = getComputedStyle(el);
@@ -57,7 +42,7 @@ window.createLens = function createLens(output) {
     const scene = $('.horizon');
     const b = rect(scene);
     if (scene.naturalWidth) {
-      paint.drawImage(skyTexture?.width>=Math.min(surface.width,scene.naturalWidth) ? skyTexture : scene,
+      paint.drawImage(window.platePixels(scene)||scene,
         b.left,b.top,b.width,b.height);
       const css = getComputedStyle(scene);
       function feather(key, x,y, dx,dy) {
@@ -83,7 +68,7 @@ window.createLens = function createLens(output) {
     paint.save();
     paint.translate(frame.x+frame.width/2,frame.y+frame.height/2);
     paint.transform(matrix.a,matrix.b,matrix.c,matrix.d,-w/2,-h/2);
-    paint.drawImage(hullTexture||hull,0,0,w,h);
+    paint.drawImage(window.platePixels(hull)||hull,0,0,w,h);
     paint.drawImage($('.exhaust'),w*.8,-h*.01,w*.9,h*.72);
     paint.restore();
   }
@@ -279,7 +264,7 @@ void main(){
   }
 
   return {
-    setup, words, prepareTextures,
+    setup, words,
     start(w,h,ratio,origin) {
       width=w; height=h; from=origin;
       setup();

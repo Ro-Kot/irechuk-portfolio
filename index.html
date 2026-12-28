@@ -16,7 +16,10 @@
       const first = routes.get(location.hash) || 'radiance-4k';
       const link = document.createElement('link');
       link.rel = 'preload';
-      link.as = 'image';
+      if(window.createImageBitmap && /^https?:$/.test(location.protocol)) {
+        link.as = 'fetch';
+        link.crossOrigin = 'anonymous';
+      } else link.as = 'image';
       link.fetchPriority = 'high';
       link.href = 'assets/' + first + '.webp';
       document.head.append(link);
