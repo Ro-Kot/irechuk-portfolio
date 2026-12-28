@@ -91,6 +91,8 @@ button:focus-visible, a:focus-visible {
   transform: translate(-69.5%, -49%);
   pointer-events: none;
 }
+img[data-src]:not([src]) { visibility: hidden }
+.sky noscript img { width: 100%; height: 100% }
 .plasma { height: auto; display: block }
 .space::after {
   content: "";

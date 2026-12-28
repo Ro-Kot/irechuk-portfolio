@@ -10,7 +10,18 @@
   <link rel="preload" href="assets/manrope.woff2" as="font" type="font/woff2" crossorigin>
   <link rel="preload" href="assets/montserrat.woff2" as="font" type="font/woff2" crossorigin>
   <link rel="preload" href="assets/montserrat-latin.woff2" as="font" type="font/woff2" crossorigin>
-  <link rel="preload" href="assets/radiance-4k.webp" as="image" fetchpriority="high">
+  <script id="scene-hint">
+    (() => {
+      const routes = new Map([['#projects','pulsar'],['#about','sirius'],['#contact','saturn']]);
+      const first = routes.get(location.hash) || 'radiance-4k';
+      const link = document.createElement('link');
+      link.rel = 'preload';
+      link.as = 'image';
+      link.fetchPriority = 'high';
+      link.href = 'assets/' + first + '.webp';
+      document.head.append(link);
+    })();
+  </script>
   <link rel="stylesheet" href="style.css">
   <script src="starlight.js" defer></script>
   <script src="motion.js" defer></script>
@@ -25,12 +36,13 @@
   <div id="home" class="viewport" data-page="home">
     <div class="space" aria-hidden="true">
       <div class="sky">
-        <img class="horizon" src="assets/radiance-4k.webp" width="3840" height="2160" alt="" fetchpriority="high">
+        <img class="horizon" data-src="assets/radiance-4k.webp" width="3840" height="2160" alt="" fetchpriority="high">
+        <noscript><img src="assets/radiance-4k.webp" width="3840" height="2160" alt=""></noscript>
       </div>
       <canvas class="stars"></canvas>
       <canvas class="plasma"></canvas>
       <div class="vessel">
-        <img src="assets/ship.webp" alt="" width="1774" height="887">
+        <img data-src="assets/ship.webp" alt="" width="1774" height="887">
         <canvas class="exhaust" width="400" height="160"></canvas>
       </div>
     </div>
@@ -77,9 +89,9 @@
     </button>
   </div>
   <div hidden aria-hidden="true">
-    <img id="pulsar" src="assets/pulsar.webp" alt="" fetchpriority="low" decoding="async">
-    <img id="sirius" src="assets/sirius.webp" alt="" fetchpriority="low" decoding="async">
-    <img id="saturn" src="assets/saturn.webp" alt="" fetchpriority="low" decoding="async">
+    <img id="pulsar" data-src="assets/pulsar.webp" alt="" decoding="async">
+    <img id="sirius" data-src="assets/sirius.webp" alt="" decoding="async">
+    <img id="saturn" data-src="assets/saturn.webp" alt="" decoding="async">
   </div>
   <div class="passage" aria-hidden="true" hidden>
     <canvas class="lens"></canvas>

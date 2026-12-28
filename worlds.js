@@ -331,8 +331,7 @@
     const spec=active;
     if(spec.image.complete && spec.image.naturalWidth)ready=true;
     else {
-      spec.image.fetchPriority='high';
-      spec.image.decode().then(()=>{
+      window.requestPlate(spec.image).then(()=>{
         if(spec===active && !ready){ ready=true; paint(); sync(); }
       }).catch(()=>{});
     }
@@ -370,18 +369,23 @@
       },{once:true});
     } catch {fallbackMagnet();}
   }
-  function prime() {
-    bodies.projects.image.decode().then(()=>{
-      if(magnet)return;
-      initMagnet();
-      if(magnet.integrated) {
-        magnet.resize(96,true);
-        magnet.draw(0);
+  function prepare(name,priority='high') {
+    const body=bodies[name];
+    if(!body || body===active)return;
+    return window.requestPlate(body.image,priority).then(()=>{
+      if(body===active)return;
+      if(body.kind===0) {
+        if(magnet)return;
+        initMagnet();
+        if(magnet.integrated) {
+          magnet.resize(96,true);
+          magnet.draw(0);
+        }
+      } else if(globe===undefined) {
+        try {globe=window.createGlobe(surface);} catch {globe=null;}
       }
     }).catch(()=>{});
   }
-  if ("requestIdleCallback" in window) requestIdleCallback(prime,{timeout:1600});
-  else setTimeout(prime,600);
   window.chapterSky={
     capture(c){
       if(active?.kind!==0 || !ready)return;
@@ -392,6 +396,6 @@
       c.restore();
     },
     show, setRunning(value){ awake=value;sync(); },
-    prepare(page){ bodies[page]?.image.decode().catch(()=>{}); }
+    prepare
   };
 })();

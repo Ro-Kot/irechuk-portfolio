@@ -13,7 +13,28 @@
   let disk = null;
   let playing = !reduce.matches;
   let raf = 0, start = 0, last = 0, time = 0, sized = 0;
-  let suspended = false, iconTimer;
+  let suspended = ['#projects','#about','#contact'].includes(location.hash), iconTimer;
+  let started=false, needsResize=true;
+  const hull=ship.querySelector('img');
+
+  // Until a scene is needed its image has no src, so a direct link only
+  // downloads that scene. Keep one decode operation per image in flight.
+  const decoding=new WeakMap();
+  window.requestPlate=function requestPlate(image,priority='high') {
+    if(!image.hasAttribute('src')){
+      image.fetchPriority=priority;
+      image.src=image.dataset.src;
+    } else if(priority==='high')image.fetchPriority='high';
+    if(decoding.has(image))return decoding.get(image);
+    const queued=image.decode().catch(error=>{
+      if(image.naturalWidth)return;
+      decoding.delete(image);
+      image.removeAttribute('src');
+      throw error;
+    });
+    decoding.set(image,queued);
+    return queued;
+  };
 
   function stars() {
     window.drawStarfield(starfield, picture);
@@ -90,6 +111,8 @@
 
   function resize() {
     sized = 0;
+    if(suspended) {needsResize=true;return;}
+    needsResize=false;
     stars();
     if (disk) { disk.resize(); disk.draw(time*diskRate); }
   }
@@ -131,9 +154,14 @@
   window.orbitScene = {
     get moving() { return playing; },
     get software() { return !!disk?.software; },
+    prepare,
     suspend(value) {
       if (value === suspended) return;
       suspended = value;
+      if(!suspended) {
+        prepare();
+        if(needsResize)resize();
+      }
       toggle.removeAttribute('data-feedback');
       sync();
     }
@@ -141,15 +169,20 @@
   window.addEventListener('resize',()=>{ if (!sized) sized = requestAnimationFrame(resize); });
   window.addEventListener('pagehide',()=>cancelAnimationFrame(raf));
   window.addEventListener('pageshow',sync);
-  stars();
-  flight(0);
-  sync();
+  function prepare(priority='high') {
+    window.requestPlate(hull,priority).catch(()=>{});
+    if(!started) {
+      started=true;
+      flight(0);
+    }
+    return window.requestPlate(picture,priority).then(launch).catch(()=>{});
+  }
   function launch() {
     if (disk || !window.createAccretionDisk || !picture.naturalWidth) return;
     disk = window.createAccretionDisk($('.plasma'), picture);
     disk.resize();
     disk.draw(time*diskRate);
   }
-  if (picture.complete) launch();
-  else picture.addEventListener('load', launch, { once: true });
+  if(!suspended) {prepare();resize();}
+  sync();
 })();

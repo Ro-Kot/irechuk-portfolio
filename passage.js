@@ -259,6 +259,7 @@
       if (a.dataset.section===page) a.setAttribute('aria-current','page');
       else a.removeAttribute('aria-current');
     }
+    if(home)scene.prepare();
     skies.show(page);
   }
   function finish(dest=target) {
@@ -340,7 +341,7 @@
     ratio=scaleFor(W,H);
     scene.suspend(true);
     skies.setRunning(false);
-    skies.prepare(dest);
+    prepareDestination(dest,'high');
     firstFrame=true; swapped=false;
     try {
       bakeLight();
@@ -365,7 +366,22 @@
     const b=el.getBoundingClientRect();
     return {x:b.left+b.width/2,y:b.top+b.height/2};
   }
+  function prepareDestination(page,priority) {
+    if(page===current)return;
+    if(page==='home')scene.prepare(priority).then(lens.prepareTextures);
+    else skies.prepare(page,priority);
+  }
   document.querySelectorAll('a[data-section]').forEach(a => {
+    let timer;
+    const warm=()=>{
+      if(!navigator.connection?.saveData)prepareDestination(a.dataset.section,'low');
+    };
+    a.addEventListener('pointerenter',e=>{
+      if(e.pointerType==='mouse')timer=setTimeout(warm,100);
+    });
+    a.addEventListener('pointerleave',()=>clearTimeout(timer));
+    a.addEventListener('focus',warm);
+    a.addEventListener('pointerdown',()=>prepareDestination(a.dataset.section,'high'));
     a.addEventListener('click', e => {
       if(e.defaultPrevented || e.button || e.ctrlKey || e.shiftKey || e.altKey || e.metaKey) return;
       e.preventDefault();

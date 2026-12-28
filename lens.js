@@ -14,6 +14,8 @@ window.createLens = function createLens(output) {
   function prepareTextures() {
     if (!window.createImageBitmap) return;
     const img = $('.vessel img'), sky = $('.horizon');
+    if (!sky.hasAttribute('src') || hullTexture && skyTexture) return;
+    if (sky.naturalWidth && sky.naturalWidth<=1536) return;
     img.decode().then(() => createImageBitmap(img,{
       resizeWidth:512, resizeHeight:256, resizeQuality:'high'
     })).then(bitmap=>{ hullTexture=bitmap; }).catch(()=>{});
