@@ -32,6 +32,13 @@
   }
 
   const skies = window.chapterSky;
+  const spectrum={
+    home:['#fff1de','#ffba7d','#fff8ea'],
+    projects:['#f5efff','#bfa5ff','#f2ebff'],
+    about:['#e2f5ff','#6fcaff','#e9f8ff'],
+    contact:['#fff3e1','#d9ae78','#fff6e8']
+  };
+  let constrained=false,incoming=false;
 
   // Relativistic ring and the luminous near side of a thin disk. Draw the
   // broad radiance profile once. Individual hot lanes move on Kepler orbits.
@@ -120,7 +127,7 @@
   let points = [], debris = [], tunnel = [];
   function buildField() {
     const random=randomSequence(467829);
-    const count=Math.round(Math.min(2750,1300*Math.pow(W*H/1.1e6,.36)));
+    const count=Math.round(Math.min(constrained?1760:2750,1300*Math.pow(W*H/1.1e6,.36)));
     for(let i=0;i<count;i++) {
       const a = random()*tau;
       const sine=Math.sin(a), cosine=Math.cos(a);
@@ -177,8 +184,20 @@
       g.arc(0,0,r*.98,0,tau);
       g.clip();
     }
+    const colors=spectrum[target];
+    const reach=diagonal*(.114+.13*run);
+    g.save();
+    g.globalAlpha=gain*.135*smooth(.91,1.19,t);
+    const radiance=g.createRadialGradient(0,0,0,0,0,reach);
+    radiance.addColorStop(0,colors[1]+'1a');
+    radiance.addColorStop(.24,colors[1]+'97');
+    radiance.addColorStop(.58,colors[1]+'38');
+    radiance.addColorStop(1,colors[1]+'00');
+    g.fillStyle=radiance;
+    g.fillRect(-reach,-reach,2*reach,2*reach);
+    g.restore();
     g.lineCap='round';
-    g.strokeStyle='#f6f7ff';
+    g.strokeStyle=colors[0];
     for (const p of tunnel) {
       const z=1.19*((p.z+2-travel)%1)+.001;
       const near=1/z, far=1/(z+.001+exposure*p.exposure);
@@ -210,7 +229,7 @@
     for(const word of glyphs) lens.words(ctx,word);
     const {data} = ctx.getImageData(0,0,mask.width,mask.height);
     const random=randomSequence(0x913fff1);
-    const n=Math.min(12800,Math.max(3000,Math.round(rect.width*10.4)));
+    const n=Math.min(constrained?7800:12800,Math.max(2550,Math.round(rect.width*10.4)));
     const home = !$('.intro').hidden;
     const bottom=rect.bottom+rect.height*.084;
     for(let i=0;i<n*18 && points.length<n;i++) {
@@ -232,7 +251,7 @@
     const alpha=smooth(1.31,1.72,t)*(1-smooth(2.07,2.36,t));
     if(!alpha) return;
     g.save();
-    g.fillStyle='#fffbf6';
+    g.fillStyle=spectrum[target][2];
     for (const p of points) {
       const q=1-smooth(1.385+p.lag,1.955+p.lag*.74,t);
       const spread=q**2.5;
@@ -245,7 +264,7 @@
   }
 
   let current = 'home', animation = 0, target = null;
-  let startTime, swapped, firstFrame;
+  let startTime, swapped, firstFrame, previousTick, compensation;
   const route=()=>labels.has(location.hash.slice(1)) ? location.hash.slice(1) : 'home';
 
   function show(page) {
@@ -306,6 +325,13 @@
     }
     stars(t,x,y,r);
     if (swapped) {
+      // Start motion as soon as the arriving world becomes visible, even
+      // while the last letters are condensing out of the stellar field.
+      if(!incoming && t>(constrained?1.91:1.55)){
+        incoming=true;
+        scene.suspend(current!=='home');
+        skies.setRunning(true);
+      }
       viewport.style.setProperty('--reveal',smooth(1.73,2.22,t));
       viewport.style.setProperty('--letters',smooth(2.113,2.345,t));
       assemble(t);
@@ -314,8 +340,17 @@
 
   function tick(now) {
     if(!target) return;
-    if (firstFrame) { startTime=now; firstFrame=false; }
-    const t=(now-startTime)*.001;
+    if(firstFrame) {
+      previousTick=startTime=now;
+      compensation=0;
+      firstFrame=false;
+    }
+    // Keep a first-use texture upload from skipping the horizon crossing.
+    // A long wait never holds the user in the animation indefinitely.
+    if(now-previousTick>85 && now-previousTick<600 && !incoming)
+      compensation=Math.min(260,compensation+now-previousTick-65);
+    previousTick=now;
+    const t=(now-startTime-compensation)*.001;
     if(t>=2.36 || document.hidden || !scene.moving) {
       finish();
       return;
@@ -342,16 +377,16 @@
     scene.suspend(true);
     skies.setRunning(false);
     prepareDestination(dest,'high');
-    firstFrame=true; swapped=false;
+    firstFrame=true; swapped=incoming=false;
     try {
       bakeLight();
-      buildField();
       // Reuse the disk's measured performance. Under software rendering
       // only the short-lived distortion is sampled at a lower resolution.
       const disk=$('.plasma');
-      const limited=scene.software || disk.width < W*ratio*.83;
-      resolution(limited ? Math.min(ratio, Math.sqrt(4100000/(W*H))) : ratio);
-      lens.start(W,H,limited ? Math.min(ratio, Math.sqrt(1310000/(W*H))) : ratio,origin);
+      constrained=scene.software || (current==='home' ? disk.width < W*ratio*.83 : skies.constrained);
+      buildField();
+      resolution(constrained ? Math.min(ratio,Math.sqrt(2030000/(W*H))) : ratio);
+      lens.start(W,H,constrained ? Math.min(ratio,Math.sqrt(1250000/(W*H))) : ratio,origin);
       lens.alpha(0);
       viewport.inert=true;
       overlay.hidden=false;

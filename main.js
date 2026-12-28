@@ -143,11 +143,11 @@
   function frame(now) {
     raf = requestAnimationFrame(frame);
     // A lower cadence avoids rendering duplicate frames on fast monitors.
-    if (now - last < 1000/48 - .9) return;
+    if (now - last < 1000/60 - .9) return;
     if (start) time += Math.min((now-start)/1000, .13);
     start = last = now;
     flight(time);
-    disk?.draw(time*diskRate);
+    disk?.draw(time*diskRate,now);
   }
   function sync() {
     cancelAnimationFrame(raf);

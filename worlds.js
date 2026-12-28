@@ -422,6 +422,10 @@
     }).catch(()=>{});
   }
   window.chapterSky={
+    get constrained() {
+      if(!active)return false;
+      return (active.kind===0?!magnet?.integrated:!globe) || limits[active.kind]<nativeSide*.91;
+    },
     capture(c){
       if(!active || !ready)return;
       c.save();

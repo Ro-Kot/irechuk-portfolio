@@ -59,7 +59,10 @@ window.createLens = function createLens(output) {
       feather('--cover-left', b.left,b.top,b.width,0);
     }
     paint.drawImage($('.stars'),0,0,width,height);
-    if (window.orbitScene.software) paint.drawImage($('.plasma'),b.x,b.y,b.width,b.height);
+    if(window.orbitScene.software) {
+      const disk=$('.plasma'), frame=rect(disk);
+      paint.drawImage(disk,frame.x,frame.y,frame.width,frame.height);
+    }
     const ship = $('.vessel'), hull=ship.querySelector('img');
     if (!hull.naturalWidth) return;
     const frame = rect(ship), css = getComputedStyle(ship);

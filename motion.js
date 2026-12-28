@@ -8,9 +8,10 @@ window.createAccretionDisk = function createAccretionDisk(canvas, sky) {
   const vertex = `#version 300 es
     precision highp float;
     out vec2 uv;
+    uniform vec4 crop;
     void main() {
       vec2 p = vec2((gl_VertexID << 1) & 2, gl_VertexID & 2);
-      uv = vec2(p.x, 1.-p.y);
+      uv = crop.xy+vec2(p.x,1.-p.y)*crop.zw;
       gl_Position = vec4(p*2.-1.,0.,1.);
     }`;
 
@@ -157,7 +158,7 @@ window.createAccretionDisk = function createAccretionDisk(canvas, sky) {
     canvas.hidden = false;
   }
 
-  // Light arcs are also projected at full display resolution when the
+  // Light arcs are also projected in camera coordinates when the
   // hardware cannot sustain fragment shading. The inclination on the near
   // side is identical to that of the WebGL renderer.
   function createFallback() {
@@ -186,8 +187,8 @@ window.createAccretionDisk = function createAccretionDisk(canvas, sky) {
     }
     const clamp = x=>Math.max(0,Math.min(x,1));
     fallback = (time) => {
-      const w=canvas.width, h=canvas.height;
-      ctx.setTransform(w/1672,0,0,h/941,0,0);
+      const w=canvas.width/crop[2],h=canvas.height/crop[3];
+      ctx.setTransform(w/1672,0,0,h/941,-crop[0]*w,-crop[1]*h);
       ctx.clearRect(0,0,1672,941);
       ctx.translate(1162,462);
       ctx.rotate(-.3205);
@@ -214,57 +215,78 @@ window.createAccretionDisk = function createAccretionDisk(canvas, sky) {
       }
     };
   }
-  let fadeEdges = [.00001,.00001,.00001];
-  let scale = 1, elapsed = 0, samples = 0, prev = 0, previousTime = 0;
-  let lastNative=0, stepDowns=0, cooldown=2;
-  function resize() {
-    const width = Math.round(Math.min(5120,canvas.getBoundingClientRect().width*(devicePixelRatio||1)));
-    const style = getComputedStyle(canvas);
-    fadeEdges = ['--cover-top','--cover-end','--cover-left'].map(k=>Math.max(.00001,parseFloat(style.getPropertyValue(k))*.01||0));
-    if (lastNative && Math.abs(lastNative-width)/width>.15) {
-      scale=1; stepDowns=0; samples=0;elapsed=0;prev=0;cooldown=2;
-    }
-    lastNative=width;
-    canvas.width = Math.round(width * (fallback?1:scale));
-    canvas.height = Math.round(canvas.width * 9/16);
-    if (gl && !lost) {
-      gl.viewport(0,0,canvas.width,canvas.height);
-      gl.uniform1f(pixels, canvas.width/1672);
+  // The centered panorama can be over twice as wide as a phone screen.
+  // Compute rays only for the visible rectangle. The texture and all
+  // orbital coordinates still use the complete camera frame.
+  const photo=document.querySelector('.horizon');
+  const crop=new Float32Array([0,0,1,1]);
+  let fadeEdges=[.00001,.00001,.00001];
+  let budget=1350000, nativeArea=0, limited=false;
+  let previousTime=0,previousFrame=0,measure=0,samples=0,settle=2;
+  let viewWidth=0,viewHeight=0,ratio=1;
+  function allocate() {
+    const target=fallback?1250000:budget;
+    const density=ratio*Math.sqrt(Math.min(1,target/nativeArea));
+    const w=Math.max(1,Math.round(viewWidth*density));
+    const h=Math.max(1,Math.round(viewHeight*density));
+    if(canvas.width!==w)canvas.width=w;
+    if(canvas.height!==h)canvas.height=h;
+    if(gl && !lost){
+      gl.viewport(0,0,w,h);
+      gl.uniform1f(pixels,w/(crop[2]*1672));
       gl.uniform3fv(gl.getUniformLocation(program,'feather'),fadeEdges);
+      gl.uniform4fv(gl.getUniformLocation(program,'crop'),crop);
     }
   }
-
-  function draw(time) {
-    previousTime = time;
-    if (lost) return;
-    if (fallback) { fallback(time); return; }
-    const now = performance.now();
-    // Adapt only the translucent moving light. Surface detail, stars, the
-    // ship and interface retain full device resolution at all times.
-    if (prev && now-prev > 4 && now-prev < 920 && cooldown===0) {
-      elapsed += now-prev;
-      if (++samples >= (stepDowns ? 14 : 6)) {
-        const period=elapsed/samples;
-        if (period>105 || period>53 && (canvas.width<=1390 || stepDowns>=2)) {
-          createFallback();
-          resize();
-          fallback(time);
-          return;
-        }
-        if (period>47 && canvas.width>1050) {
-          const reduction=Math.min(.83,Math.sqrt(31/period));
-          const desired=Math.max(Math.min(lastNative,1024),canvas.width*reduction);
-          scale=desired/lastNative;
-          stepDowns++;
-          resize();
-          cooldown=3;
-        }
-        elapsed=0; samples=0;
-      }
+  function resize() {
+    const scene=photo.getBoundingClientRect();
+    const viewport=canvas.parentElement.getBoundingClientRect();
+    if(!scene.width || !scene.height || !viewport.width || !viewport.height)return;
+    const left=Math.max(viewport.left,scene.left);
+    const top=Math.max(viewport.top,scene.top);
+    viewWidth=Math.min(scene.right,viewport.right)-left;
+    viewHeight=Math.min(scene.bottom,viewport.bottom)-top;
+    crop[0]=(left-scene.left)/scene.width;
+    crop[1]=(top-scene.top)/scene.height;
+    crop[2]=viewWidth/scene.width;
+    crop[3]=viewHeight/scene.height;
+    const style=getComputedStyle(photo);
+    fadeEdges=['--cover-top','--cover-end','--cover-left'].map(k=>Math.max(.00001,parseFloat(style.getPropertyValue(k))*.01||0));
+    ratio=Math.min(devicePixelRatio||1,5120/viewWidth,5120/viewHeight);
+    nativeArea=viewWidth*viewHeight*ratio*ratio;
+    Object.assign(canvas.style,{left:(left-viewport.left)+'px',top:(top-viewport.top)+'px',
+      width:viewWidth+'px',height:viewHeight+'px',transform:'none'});
+    previousFrame=samples=measure=0;
+    settle=2;
+    allocate();
+  }
+  function calibrate(now) {
+    const dt=now-previousFrame;
+    previousFrame=now;
+    if(dt<5 || dt>180)return;
+    if(settle){settle--;return;}
+    measure+=dt;
+    if(++samples<13)return;
+    const frame=measure/samples;
+    samples=measure=0;
+    const current=Math.min(nativeArea,budget);
+    let next=current;
+    if(frame>43 && current>566000){
+      next=Math.max(560000,Math.floor(current*31/frame));
+      limited=true;
+    } else if(frame<24 && current<nativeArea && !limited){
+      next=Math.min(nativeArea,Math.floor(current*1.52));
     }
-    if(cooldown>0) cooldown--;
-    prev=now;
-    gl.uniform1f(tick, time%16);
+    if(Math.abs(next-current)>current*.035){
+      budget=next;settle=3;allocate();
+    }
+  }
+  function draw(time,now) {
+    previousTime=time;
+    if(lost || !nativeArea)return;
+    if(fallback){fallback(time);return;}
+    if(now)calibrate(now);
+    gl.uniform1f(tick,time%16);
     gl.drawArrays(gl.TRIANGLES,0,3);
   }
   try {

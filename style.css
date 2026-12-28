@@ -96,8 +96,8 @@ img[data-src]:not([src]) { visibility: hidden }
 .plasma { height: auto; display: block }
 .space::after {
   content: "";
-  height: 14%;
-  background: linear-gradient(180deg, rgb(0 0 0 / 15%), transparent);
+  height: 16%;
+  background: linear-gradient(180deg, rgb(0 0 0 / 43%), rgb(0 0 0 / 23%) 45%, transparent);
 }
 .vessel {
   position: absolute;
@@ -220,7 +220,7 @@ h1 span:last-child { margin-left: -.065em; transform: scaleX(1.048) }
   aspect-ratio: 1;
   transform: translate(-50%, -50%);
   display: grid; place-items: center;
-  cursor: default;
+  cursor: pointer;
   border-radius: 50%;
 }
 .motion-control:focus-visible { outline: none }
