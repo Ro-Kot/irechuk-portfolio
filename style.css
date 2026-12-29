@@ -57,7 +57,7 @@ button:focus-visible, a:focus-visible {
   --top: 50%;
   --control-x: 94%;
   --control-y: 49%;
-  --ship-x: 58%;
+  --ship-x: 54%;
   --ship-y: 77%;
   --ship-w: min(13.5vh, 8.5vw);
   --cover-top: 0%;
@@ -112,11 +112,11 @@ img[data-src]:not([src]) { visibility: hidden }
   left: var(--ship-x);
   top: var(--ship-y);
   transform: translate(-50%, -50%);
-  transform-origin: 55% 48%;
+  transform-origin: 50% 49%;
   will-change: transform;
   aspect-ratio: 1;
 }
-.vessel img { display: block; width: 100%; height: auto; filter: brightness(.74) contrast(1.09) }
+.vessel img { display: block; width: 100%; height: auto; filter: brightness(.98) contrast(1.02) }
 header {
   position: absolute;
   z-index: 2;
@@ -284,7 +284,7 @@ nav [aria-current="page"]::after { transform: scaleX(1) }
   .sky { mask-image: linear-gradient(to right, transparent, black 17%) }
   .viewport {
     --cover-left: 17%;
-    --ship-x: calc(100vw - 69vh);
+    --ship-x: calc(100vw - 79vh);
     --ship-y: 77%;
     --ship-w: 13.5vh;
     --links: clamp(.9375rem, 3vh, 2.2rem);
@@ -297,7 +297,7 @@ nav [aria-current="page"]::after { transform: scaleX(1) }
   .viewport {
     --top: 50%;
     --hero-y: 46%;
-    --ship-x: 55%;
+    --ship-x: 51%;
     --ship-y: 82%;
     --ship-w: min(13.5vh, 11vw);
     --links: max(1rem, 1.75vw);
@@ -317,7 +317,7 @@ nav [aria-current="page"]::after { transform: scaleX(1) }
     --small: max(1.0625rem, 2.55vw);
     --links: max(1rem, 2.18vw);
     --ship-w: min(15vw, 12vh);
-    --ship-x: 45%;
+    --ship-x: 40%;
     --ship-y: 84%;
   }
   header { right: var(--pad); top: max(4vh, env(safe-area-inset-top)) }
@@ -326,7 +326,7 @@ nav [aria-current="page"]::after { transform: scaleX(1) }
   .orbit { width: max(2.8rem, 6vw) }
 }
 @media (min-aspect-ratio: 4/5) and (max-aspect-ratio: 11/10) and (max-width: 740px) {
-  .viewport { --top: 66.5%; --control-y: 66%; --hero-y: 32%; --ship-x: 42% }
+  .viewport { --top: 66.5%; --control-y: 66%; --hero-y: 32%; --ship-x: 38% }
   .intro .label { text-shadow: 0 1px 5px #000, 0 0 10px #000 }
 }
 @media (max-aspect-ratio: 4/5) {
@@ -340,7 +340,7 @@ nav [aria-current="page"]::after { transform: scaleX(1) }
     --size: min(21vw, 10.4vh);
     --small: clamp(1.06rem, 4.45vw, 2.5vh);
     --links: clamp(.92rem, 3.95vw, 2.4vh);
-    --ship-x: 25%;
+    --ship-x: 21%;
     --ship-y: 87%;
     --ship-w: min(21vw, 10.5vh);
     --pad: max(5.5vw, env(safe-area-inset-left));
