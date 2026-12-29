@@ -10,7 +10,7 @@
   let playing = !reduce.matches;
   let suspended = ['#projects','#about','#contact'].includes(location.hash);
   let resized = 0, iconTimer, request = 0;
-  let dirty = true, retryStandard = false, resumeAt = 0;
+  let dirty = true, retryStandard = false;
   let resizeTimer;
 
   // The UHD source excludes the strips that are outside a wide viewport.
@@ -20,37 +20,34 @@
       innerWidth >= innerHeight*1.53 && innerHeight*devicePixelRatio >= 1050 &&
       !!movie.canPlayType('video/mp4; codecs="avc1.640033"');
   }
-  // Servers without byte ranges expose only time zero as seekable.
-  // On these hosts use a seekable blob when switching a running shot.
-  const localClips=new Map();
-  async function selectMovie(id) {
+  const diskLoop=window.createDiskLoop(movie,sync);
+  let ship, raf=0, epoch=0, elapsed=0, lastDraw=0;
+  function frame(now){
+    raf=requestAnimationFrame(frame);
+    if(now-lastDraw<1000/30-1)return;
+    lastDraw=now;
+    ship.render(elapsed+(now-epoch)/1000);
+  }
+  function motion(run){
+    // Use active time, independent of the video decoder and its loop.
+    if(!run && raf){
+      elapsed+=(performance.now()-epoch)/1000;
+      cancelAnimationFrame(raf);
+      raf=0;
+    } else if(run && !raf){
+      epoch=performance.now();
+      raf=requestAnimationFrame(frame);
+    }
+  }
+  function selectMovie() {
     const ultra=useUltra();
     if (movie.hasAttribute('src') && movie.hasAttribute('data-ultra')===ultra) return;
-    let url=ultra ? movie.dataset.ultraSrc : movie.dataset.src;
-    if (movie.currentTime>0 && (!movie.seekable.length || !movie.seekable.end(0)) &&
-        !url.startsWith('data:') && location.protocol!=='file:') {
-      if(!localClips.has(url)) {
-        localClips.set(url,fetch(url).then(r=>{
-          if(!r.ok) throw Error('Video HTTP '+r.status);
-          return r.blob();
-        }).then(blob=>URL.createObjectURL(blob)).catch(()=>{
-          localClips.delete(url);
-          return url;
-        }));
-      }
-      url=await localClips.get(url);
-      if(id!==request) return;
-    }
-    if (movie.readyState>=1) resumeAt=movie.currentTime;
+    const start=movie.currentTime%diskLoop.period;
     movie.removeAttribute('data-live');
     movie.toggleAttribute('data-ultra',ultra);
-    if(!playing && resumeAt>0) movie.preload='auto';
-    movie.src=url;
+    if(!playing && start>0) movie.preload='auto';
+    diskLoop.load(ultra ? movie.dataset.ultraSrc : movie.dataset.src,ultra,start);
   }
-  movie.addEventListener('loadedmetadata',()=>{
-    if(resumeAt>0) movie.currentTime=resumeAt;
-    resumeAt=0;
-  });
 
   // Direct links to chapters never need the panoramic movie. On a slow
   // connection the matching first frame stays visible until playback starts.
@@ -65,15 +62,20 @@
     dirty=true;
     if (suspended) return;
     window.drawStarfield(stars,poster);
+    if(!ship)ship=window.createVessel($('.vessel'));
+    ship.layout();
+    ship.render(elapsed+(raf?(performance.now()-epoch)/1000:0));
     dirty=false;
   }
+  document.addEventListener('restorevessel',()=>{ship=null;resize();});
   function updateButton() {
     toggle.toggleAttribute('data-stopped',!playing);
     toggle.setAttribute('aria-label',playing?'Приостановить анимацию':'Запустить анимацию');
   }
-  async function sync() {
+  function sync() {
     const id=++request;
     updateButton();
+    motion(playing && !suspended && !document.hidden);
     if (suspended || document.hidden) {
       movie.pause();
       return;
@@ -82,10 +84,11 @@
     prepare();
     if (dirty) resize();
     movie.muted=true;
-    if(playing || movie.hasAttribute('src')) await selectMovie(id);
+    if(playing || movie.hasAttribute('src')) selectMovie();
     if(id!==request || !playing)return;
     movie.play().catch(() => {
       if(id!==request || movie.error) return;
+      motion(false);
       playing=false;
       updateButton();
     });
@@ -98,6 +101,7 @@
       sync();
       return;
     }
+    motion(false);
     playing=false;
     updateButton();
   });
@@ -152,7 +156,7 @@
   movie.addEventListener('seeked',()=>{
     if(movie.readyState>=2) movie.setAttribute('data-live','');
   });
-  window.addEventListener('pagehide',()=>{ ++request;movie.pause(); });
+  window.addEventListener('pagehide',()=>{ ++request;motion(false);movie.pause(); });
   window.addEventListener('pageshow',event=>{ if(event.persisted)sync(); });
   if(!suspended){prepare();resize();}
   sync();

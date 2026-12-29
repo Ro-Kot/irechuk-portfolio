@@ -84,6 +84,12 @@ button:focus-visible, a:focus-visible {
 }
 /* UHD keeps the central 90% of the master, outside the landscape crop. */
 .shot video[data-ultra] { top: 5%; height: 90% }
+/* Center (1339,990) and 144px hull diameter in the 2048 × 1280 master. */
+.shot .vessel {
+  left: 65.380859375%; top: 77.34375%;
+  width: 9.5625%; height: auto; aspect-ratio: 1;
+  transform: translate(-50%,-50%);
+}
 .shot video:not([data-live]) { opacity: 0 }
 img[data-src]:not([src]) { visibility: hidden }
 .space::after {

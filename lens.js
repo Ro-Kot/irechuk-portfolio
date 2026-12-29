@@ -46,6 +46,8 @@ window.createLens = function createLens(output) {
     if(frame===movie || poster.naturalWidth) {
       paint.drawImage(frame,box.left,box.top,box.width,box.height);
     }
+    const ship=$('.vessel'), hull=rect(ship);
+    paint.drawImage(ship,hull.left,hull.top,hull.width,hull.height);
     paint.drawImage($('.stars'),0,0,width,height);
     if(width/height<=1.1) {
       paint.save();
