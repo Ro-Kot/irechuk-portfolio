@@ -15,8 +15,9 @@
 
   // The UHD source excludes the strips that are outside a wide viewport.
   // Never request both video sizes on page load.
+  const lightVideo=new URLSearchParams(location.search).get('quality')==='hd';
   function useUltra() {
-    return !retryStandard && !navigator.connection?.saveData &&
+    return !lightVideo && !retryStandard && !navigator.connection?.saveData &&
       innerWidth >= innerHeight*1.53 && innerHeight*devicePixelRatio >= 1050 &&
       !!movie.canPlayType('video/mp4; codecs="avc1.640033"');
   }
