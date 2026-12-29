@@ -82,6 +82,8 @@ button:focus-visible, a:focus-visible {
   top: 47.8%;
   transform: translateY(-50%);
 }
+/* UHD keeps the central 90% of the master, outside the landscape crop. */
+.shot video[data-ultra] { top: 5%; height: 90% }
 .shot video:not([data-live]) { opacity: 0 }
 img[data-src]:not([src]) { visibility: hidden }
 .space::after {

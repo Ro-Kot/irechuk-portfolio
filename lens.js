@@ -41,8 +41,8 @@ window.createLens = function createLens(output) {
   // Freeze the same decoded frame and use its actual CSS crop.
   function background() {
     const movie=$('.shot video'), poster=$('.horizon');
-    const box=rect($('.shot'));
     const frame=movie.readyState>=2 && movie.hasAttribute('data-live') ? movie : poster;
+    const box=rect(frame);
     if(frame===movie || poster.naturalWidth) {
       paint.drawImage(frame,box.left,box.top,box.width,box.height);
     }
