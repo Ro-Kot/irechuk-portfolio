@@ -112,11 +112,11 @@ img[data-src]:not([src]) { visibility: hidden }
   left: var(--ship-x);
   top: var(--ship-y);
   transform: translate(-50%, -50%);
-  transform-origin: 50% 49%;
+  transform-origin: 50% 50%;
   will-change: transform;
   aspect-ratio: 1;
 }
-.vessel img { display: block; width: 100%; height: auto; filter: brightness(.98) contrast(1.02) }
+.vessel img, .vessel canvas { display: block; width: 100%; height: auto }
 header {
   position: absolute;
   z-index: 2;
@@ -183,6 +183,7 @@ h1 {
 }
 h1 span { display: block; width: max-content; transform-origin: left center }
 h1 span:first-child { margin-left: -.065em; transform: scaleX(1.044) }
+.intro h1 { text-shadow: 0 .012em .06em rgb(0 0 0 / 56%) }
 h1 span:last-child { margin-left: -.065em; transform: scaleX(1.048) }
 .role {
   font-weight: 456;
@@ -274,6 +275,7 @@ nav [aria-current="page"]::after { transform: scaleX(1) }
 .viewport[inert] { pointer-events: none }
 
 @media (hover: hover) {
+  .motion-control:hover .motion-icon { opacity: .7 }
   nav a:hover::after, .explore:hover .label::after { transform-origin: left; transform: scaleX(1) }
   .contact:hover svg { transform: translate(2px, -2px) }
   .explore:hover .orbit { background: white; color: #0e0904 }
@@ -293,7 +295,7 @@ nav [aria-current="page"]::after { transform: scaleX(1) }
   .space::after { background: linear-gradient(#050302a1,transparent) }
 }
 @media (max-aspect-ratio: 149/100) {
-  .sky { mask-image: linear-gradient(180deg, transparent, #000 var(--cover-top), #000 calc(100% - var(--cover-end)), transparent) }
+  .sky { mask-image: linear-gradient(180deg, transparent, #0002 calc(.25 * var(--cover-top)), #0008 calc(.5 * var(--cover-top)), #000e calc(.75 * var(--cover-top)), #000 var(--cover-top), #000 calc(100% - var(--cover-end)), transparent) }
   .viewport {
     --top: 50%;
     --hero-y: 46%;
@@ -335,7 +337,7 @@ nav [aria-current="page"]::after { transform: scaleX(1) }
     --top: 71.8%;
     --control-y: 71%;
     --hero-y: 29%;
-    --cover-top: 18%;
+    --cover-top: 23%;
     --cover-end: 7%;
     --size: min(21vw, 10.4vh);
     --small: clamp(1.06rem, 4.45vw, 2.5vh);
@@ -353,7 +355,7 @@ nav [aria-current="page"]::after { transform: scaleX(1) }
   .orbit { width: clamp(2.65rem, 11.6vw, 6vh); border-width: 1.5px }
 }
 @media (max-width: 370px) {
-  nav { letter-spacing: -.04em; gap: 3vw }
+  nav { letter-spacing: -.04em; gap: 3vw; font-size: min(.875rem, 4.12vw) }
   .contact { gap: .22em }
   .brand { width: 10.4vw }
 }

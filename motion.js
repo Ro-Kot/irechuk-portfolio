@@ -10,7 +10,7 @@ window.createAccretionDisk = function createAccretionDisk(canvas, sky) {
   let gl, program, tick, pixelScale, cropLocation, featherLocation;
   let fallback, lost = false, previousTime = 0;
   let viewWidth=0, viewHeight=0, nativeArea=0, density=1;
-  let budget=1350000, previousFrame=0, sampleSum=0, sampleCount=0, settle=3, lastDraw=0;
+  let pendingResize=false, budget=1350000, previousFrame=0, sampleSum=0, sampleCount=0, settle=3;
   let seed=0x5cab723d;
   const random=()=>((seed=Math.imul(seed,1664525)+1013904223>>>0)/4294967296);
   const clamp=x=>Math.max(0,Math.min(1,x));
@@ -41,8 +41,7 @@ window.createAccretionDisk = function createAccretionDisk(canvas, sky) {
       vec2 ray=origin+vec2(c*q.x-s*q.y,s*q.x+c*q.y);
       // Reflected coordinates maintain a continuous direction of flow even
       // where the wide plate runs off screen.
-      vec2 tex=1.-abs(1.-mod(ray/size,2.));
-      return texture(plate,tex).rgb;
+      return texture(plate,ray/size).rgb;
     }
     float luminance(vec3 c){return dot(c,vec3(.50,.42,.08));}
     float ribbon(vec2 p,float time,float shift){
@@ -50,6 +49,7 @@ window.createAccretionDisk = function createAccretionDisk(canvas, sky) {
       // radius-dependent differential rotation of accreting gas.
       vec2 coordinate=p+vec2(time+shift,0.);
       float broad=texture(noiseMap,coordinate*vec2(.51,.46)).r;
+      if(pixelScale<.48)return (broad-.5)*.35;
       float strand=texture(noiseMap,coordinate*vec2(1.37,1.81)).g;
       float fine=.5;
       if(pixelScale>.64)fine=mix(.5,texture(noiseMap,coordinate*vec2(2.31,4.27)).b,smoothstep(.64,1.75,pixelScale));
@@ -64,22 +64,27 @@ window.createAccretionDisk = function createAccretionDisk(canvas, sky) {
       float top=1.-smoothstep(471.,545.,p.y);
       vec2 origin=vec2(1771.,mix(436.,497.,top));
       vec2 radial=p-origin;
-      float radius=length(radial), angle=atan(radial.y,radial.x);
-      float omega=pow(430./max(radius,370.),1.52);
+      float radius=length(radial);
       float plane=abs(p.y-506.);
       float planeWeight=1.-smoothstep(16.,65.,plane);
       float shadow=smoothstep(365.,374.,radius);
       float arc=(1.-planeWeight)*shadow;
+      if(max(arc,planeWeight)<.001){result=vec4(0.);return;}
       // Two advection parcels return to their source at different times.
       // The cosine weights are zero at each parcel's wrapping point.
       const float period=10.4;
       float phase=fract(t/period), other=fract(phase+.5);
       float weight=.5-.5*cos(phase*2.*PI);
-      float amplitude=.212*omega;
-      float bend=mix(.84,1.,top);
+      float knots=0.;
       vec3 movedArc=original,nearStream=original;
       float arcGas=0.,planeGas=0.;
       if(arc>.001){
+        float angle=atan(radial.y,radial.x);
+        float omega=pow(430./max(radius,370.),1.52);
+        float amplitude=.212*omega;
+        float bend=mix(.84,1.,top);
+        if(pixelScale>=.48)knots=sin(angle*22.+radius*.033-t*1.17*omega)*.5+
+              sin(angle*49.-radius*.051-t*.94*omega)*.23;
         vec3 a=rotateSample(p,origin,(phase-.5)*amplitude*bend);
         vec3 b=rotateSample(p,origin,(other-.5)*amplitude*bend);
         movedArc=mix(b,a,weight);
@@ -97,8 +102,6 @@ window.createAccretionDisk = function createAccretionDisk(canvas, sky) {
       }
       vec3 moving=mix(movedArc,nearStream,planeWeight);
       float turbulence=mix(arcGas,planeGas,planeWeight);
-      float knots=sin(angle*22.+radius*.033-t*1.17*omega)*.5+
-                  sin(angle*49.-radius*.051-t*.94*omega)*.23;
       float heat=turbulence*.54+knots*.10*(1.-planeWeight);
       float mask=emission*max(planeWeight,arc)*smoothstep(398.,560.,p.x);
       // Preserve the photographed envelope near the photon orbit and in the
@@ -106,7 +109,7 @@ window.createAccretionDisk = function createAccretionDisk(canvas, sky) {
       moving=mix(original,moving,.96*max(planeWeight,arc));
       moving*=1.+heat;
       float opacity=mix(.62,.95,smoothstep(.64,1.8,pixelScale))*mask;
-      float edge=clamp(uv.y/feather.x,0.,1.)*clamp((1.-uv.y)/feather.y,0.,1.)*clamp(uv.x/feather.z,0.,1.);
+      float edge=smoothstep(0.,feather.x,uv.y)*clamp((1.-uv.y)/feather.y,0.,1.)*clamp(uv.x/feather.z,0.,1.);
       result=vec4(clamp(moving,0.,1.)*opacity,opacity)*edge;
     }`;
 
@@ -136,7 +139,7 @@ window.createAccretionDisk = function createAccretionDisk(canvas, sky) {
     for(let i=0;i<2;i++){
       gl.activeTexture(gl.TEXTURE0+i);
       gl.bindTexture(gl.TEXTURE_2D,gl.createTexture());
-      const wrap=i?gl.REPEAT:gl.CLAMP_TO_EDGE;
+      const wrap=i?gl.REPEAT:gl.MIRRORED_REPEAT;
       gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_WRAP_S,wrap);
       gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_WRAP_T,wrap);
       gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_MIN_FILTER,gl.LINEAR);
@@ -206,7 +209,9 @@ window.createAccretionDisk = function createAccretionDisk(canvas, sky) {
       ctx.globalCompositeOperation='destination-in';
       const edges=[[0,0,0,imageHeight*feather[0]],[0,imageHeight,0,imageHeight*(1-feather[1])],[0,0,imageWidth*feather[2],0]];
       for(let i=0;i<3;i++)if(feather[i]>.0001){
-        const gradient=ctx.createLinearGradient(...edges[i]);gradient.addColorStop(0,'#0000');gradient.addColorStop(1,'#000');
+        const gradient=ctx.createLinearGradient(...edges[i]);gradient.addColorStop(0,'#0000');
+        if(i===0){gradient.addColorStop(.25,'#0002');gradient.addColorStop(.75,'#000e');}
+        gradient.addColorStop(1,'#000');
         ctx.fillStyle=gradient;ctx.fillRect(0,0,imageWidth,imageHeight);
       }
       ctx.globalCompositeOperation='source-over';
@@ -244,33 +249,33 @@ window.createAccretionDisk = function createAccretionDisk(canvas, sky) {
     density=Math.min(devicePixelRatio||1,5120/viewWidth,5120/viewHeight);
     nativeArea=viewWidth*viewHeight*density*density;
     Object.assign(canvas.style,{left:left+'px',top:top+'px',width:viewWidth+'px',height:viewHeight+'px',transform:'none'});
-    previousFrame=sampleSum=sampleCount=lastDraw=0;settle=3;
+    previousFrame=sampleSum=sampleCount=0;settle=3;
     allocate();
   }
   function calibrate(now){
+    if(lost||!nativeArea)return;
     const elapsed=now-previousFrame;previousFrame=now;
     if(elapsed<5||elapsed>1400)return;
     if(settle){settle--;return;}
     sampleSum+=elapsed;
     sampleCount++;
-    if(sampleCount<12 && sampleSum<450)return;
+    if(sampleCount<12 && sampleSum<520)return;
     const frame=sampleSum/sampleCount;
     sampleSum=sampleCount=0;
     const current=Math.min(nativeArea,budget);
     let next=current;
-    if(frame>36&&current>365000)next=Math.max(360000,Math.floor(current*29/frame));
+    if(frame>39&&current>365000)next=Math.max(360000,Math.floor(current*29/frame));
     else if(frame<19.5&&current<nativeArea)next=Math.min(nativeArea,Math.floor(current*1.25));
-    if(Math.abs(next-current)>current*.045){budget=next;settle=4;allocate();}
+    if(Math.abs(next-current)>current*.045){budget=next;settle=4;pendingResize=true;}
   }
-  function draw(time,now){
+  function draw(time){
     previousTime=time;
+    if(pendingResize && !lost){pendingResize=false;allocate();}
     if(lost||!nativeArea)return;
     if(fallback){
-      if(now)calibrate(now);
-      if(!now||now-lastDraw>=31){fallback(time);lastDraw=now||0;}
+      fallback(time);
       return;
     }
-    if(now){calibrate(now);if(now-lastDraw<29)return;lastDraw=now;}
     gl.uniform1f(tick,time%4096);
     gl.drawArrays(gl.TRIANGLES,0,3);
   }
@@ -288,5 +293,5 @@ window.createAccretionDisk = function createAccretionDisk(canvas, sky) {
       lost=false;resize();draw(previousTime);
     });
   }
-  return {resize,draw,get software(){return !!fallback;},get element(){return canvas;}};
+  return {resize,draw,calibrate,get software(){return !!fallback;},get element(){return canvas;}};
 };

@@ -11,6 +11,7 @@ window.drawStarfield = function drawStarfield(canvas, lensImage) {
   const scale=sky.offsetWidth*density/1672;
   const x0=(sky.offsetLeft-sky.offsetWidth)*density;
   const y0=(sky.offsetTop-sky.offsetHeight/2)*density;
+  const top = y0/scale;
   const cx = x0+1771*scale, cy = y0+477*scale;
   const g = canvas.getContext('2d',{alpha:true});
   if (!g) return;
@@ -34,10 +35,13 @@ window.drawStarfield = function drawStarfield(canvas, lensImage) {
     const value = random(), l = value**6, tint = Math.floor(random()*spectrum.length);
     const skew = random(), offset = random();
     // Occlusion by the shadow and by the dense, forward part of the disk.
-    const attenuation = clamp((r-760)/220) * clamp((Math.abs(v-29)-29)/85);
+    // The portrait composition extends above the plate. Reveal the sky
+    // there, without projecting foreground stars into the photon shadow.
+    const skyAbove=clamp((top+100-sy/scale)/175);
+    const attenuation = Math.max(skyAbove,clamp((r-715)/245) * clamp((Math.abs(v-29)-29)/85));
     if(attenuation<=.01) continue;
     const x = Math.floor(sx)+.5, y = Math.floor(sy)+.5;
-    const strength = (.075+.63*value**3)*attenuation;
+    const strength = (.095+.70*value**3)*attenuation;
     const radius = (.24+.36*l+skew*.17)*size;
     g.globalAlpha = strength;
     g.fillStyle = spectrum[tint];
@@ -49,7 +53,7 @@ window.drawStarfield = function drawStarfield(canvas, lensImage) {
       g.fill();
       g.fillRect(x-.5,y-.5,1,1);
     }
-    if (value>.979) {
+    if (value>.97) {
       const glow = (2.1 + 3.3*skew)*size;
       const light = g.createRadialGradient(x,y,.5,x,y,glow);
       light.addColorStop(0,spectrum[tint]);

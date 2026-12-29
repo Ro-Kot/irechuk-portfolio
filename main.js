@@ -8,7 +8,7 @@
   const picture = $('.horizon');
   // The light flow is independent of the spacecraft orbit.
   const diskRate = 1.36;
-  let disk = null;
+  let disk = null, hullLight;
   let playing = !reduce.matches;
   let raf = 0, start = 0, last = 0, time = 0, sized = 0;
   let suspended = ['#projects','#about','#contact'].includes(location.hash), iconTimer;
@@ -68,6 +68,7 @@
     const driftX=.65*Math.sin(t*.30), driftY=.82*Math.sin(t*.37+.2);
     const spin=-.58*t+.34*Math.sin(t*.29);
     const rock=.55*Math.sin(t*.31+.4);
+    hullLight?.draw(t,spin,rock);
     ship.style.transform='translate3d(calc(-50% + '+driftX+'%),calc(-50% + '+driftY+'%),0) rotate('+spin+'deg) rotateY('+rock+'deg)';
   }
 
@@ -76,19 +77,23 @@
     if(suspended) {needsResize=true;return;}
     needsResize=false;
     stars();
+    hullLight?.resize();
     if (disk) { disk.resize(); disk.draw(time*diskRate); }
     flight(time);
   }
   function frame(now) {
     raf = requestAnimationFrame(frame);
     // A lower cadence avoids rendering duplicate frames on fast monitors.
-    if (now - last < 1000/60 - .9) return;
+    // Match the disk cadence. At 4K the rim travels ~1.5 px per second,
+    // so repainting the entire composition between disk frames is wasteful.
+    disk?.calibrate(now);
+    if (now - last < 1000/30 - 2) return;
     if(start){
       time+=Math.min((now-start)/1000,.5);
     }
     start = last = now;
     flight(time);
-    disk?.draw(time*diskRate,now);
+    disk?.draw(time*diskRate);
   }
   function sync() {
     cancelAnimationFrame(raf);
@@ -136,7 +141,11 @@
   window.addEventListener('pagehide',()=>cancelAnimationFrame(raf));
   window.addEventListener('pageshow',sync);
   function prepare(priority='high') {
-    window.requestPlate(hull,priority).catch(()=>{});
+    if(!hullLight)window.requestPlate(hull,priority).then(source=>{
+      if(hullLight)return;
+      hullLight=window.createHullLight(ship,source);
+      flight(time);
+    }).catch(()=>{});
     if(!started) {
       started=true;
       flight(0);

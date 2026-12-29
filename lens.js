@@ -61,7 +61,9 @@ window.createLens = function createLens(output) {
         const f=parseFloat(css.getPropertyValue(key))*.01;
         if(!f)return;
         const g=paint.createLinearGradient(fx,fy,fx+dx*f,fy+dy*f);
-        g.addColorStop(0,'#030202');g.addColorStop(1,'#03020200');
+        g.addColorStop(0,'#030202');
+        if(key==='--cover-top'){g.addColorStop(.25,'#030202dd');g.addColorStop(.75,'#03020222');}
+        g.addColorStop(1,'#03020200');
         paint.fillStyle=g;paint.fillRect(x,y,w,h);
       }
       feather('--cover-top',x,y,0,h);
@@ -79,8 +81,8 @@ window.createLens = function createLens(output) {
     if(hull.naturalWidth){
       paint.save();
       localTransform(ship);
-      paint.filter=getComputedStyle(hull).filter;
-      paint.drawImage(window.platePixels(hull)||hull,0,0,ship.offsetWidth,ship.offsetHeight);
+      const lit=ship.querySelector('canvas');
+      paint.drawImage(lit||window.platePixels(hull)||hull,0,0,ship.offsetWidth,ship.offsetHeight);
       paint.restore();
     }
     const shade=paint.createLinearGradient(0,0,0,height*.18);
@@ -105,6 +107,10 @@ window.createLens = function createLens(output) {
       paint.beginPath();
       paint.rect(0,0,width,cut.bottom+cut.height*.168);
       paint.clip();
+      const em=parseFloat(getComputedStyle($('.intro h1')).fontSize)*surface.width/width;
+      paint.shadowBlur=em*.06;
+      paint.shadowOffsetY=em*.012;
+      paint.shadowColor='rgb(0 0 0 / 56%)';
       document.querySelectorAll('.intro h1 span').forEach(el => words(paint,el));
       paint.restore();
       words(paint,$('.role'));
