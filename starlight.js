@@ -8,11 +8,8 @@ window.drawStarfield = function drawStarfield(canvas, lensImage) {
   const density=Math.min(window.devicePixelRatio||1,5120/bounds.width,5120/bounds.height);
   const W=canvas.width=Math.round(density*bounds.width);
   const H=canvas.height=Math.round(density*bounds.height);
-  const scale=sky.offsetWidth*density/1672;
-  const x0=(sky.offsetLeft-sky.offsetWidth)*density;
-  const y0=(sky.offsetTop-sky.offsetHeight/2)*density;
-  const top = y0/scale;
-  const cx = x0+1771*scale, cy = y0+477*scale;
+  const shot=sky.getBoundingClientRect();
+  const edge=(shot.left+shot.width*(1200/2048))*density;
   const g = canvas.getContext('2d',{alpha:true});
   if (!g) return;
   let state = 0x71e43269;
@@ -30,15 +27,10 @@ window.drawStarfield = function drawStarfield(canvas, lensImage) {
   g.save();
   for(let i=0;i<N;i++){
     const sx = random()*W, sy = random()*H;
-    const u = (sx-cx)/scale, v = (sy-cy)/scale;
-    const r = Math.hypot(u,v);
     const value = random(), l = value**6, tint = Math.floor(random()*spectrum.length);
     const skew = random(), offset = random();
-    // Occlusion by the shadow and by the dense, forward part of the disk.
-    // The portrait composition extends above the plate. Reveal the sky
-    // there, without projecting foreground stars into the photon shadow.
-    const skyAbove=clamp((top+100-sy/scale)/175);
-    const attenuation = Math.max(skyAbove,clamp((r-715)/245) * clamp((Math.abs(v-29)-29)/85));
+    // Only extend the sky outside the filmed region.
+    const attenuation = clamp((edge-sx)/(W*.085)) * clamp((Math.abs(sy/H-.51)-.024)*8);
     if(attenuation<=.01) continue;
     const x = Math.floor(sx)+.5, y = Math.floor(sy)+.5;
     const strength = (.095+.70*value**3)*attenuation;

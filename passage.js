@@ -427,10 +427,8 @@
     firstFrame=true; swapped=incoming=false;
     try {
       bakeLight();
-      // Reuse the disk's measured performance. Under software rendering
-      // only the short-lived distortion is sampled at a lower resolution.
-      const disk=$('.plasma');
-      constrained=scene.software || (current==='home' ? disk.width < W*ratio*.83 : false);
+      // Bound the short-lived lens textures on high-density displays.
+      constrained=W*H*ratio*ratio>3000000 || (navigator.deviceMemory||8)<=4;
       buildField();
       resolution(constrained ? Math.min(ratio,Math.sqrt(2030000/(W*H))) : ratio);
       lens.start(W,H,constrained ? Math.min(ratio,Math.sqrt(1250000/(W*H))) : ratio,origin);

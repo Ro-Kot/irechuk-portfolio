@@ -38,52 +38,26 @@ window.createLens = function createLens(output) {
     paint.restore();
   }
 
-  // Paint an absolutely positioned element with the same compositor
-  // transform and local transform origin used by the live scene.
-  function localTransform(element) {
-    const css=getComputedStyle(element);
-    const matrix=new DOMMatrix(css.transform==='none'?undefined:css.transform);
-    const [ox,oy]=css.transformOrigin.split(' ').map(parseFloat);
-    paint.translate(element.offsetLeft+ox,element.offsetTop+oy);
-    paint.transform(matrix.a,matrix.b,matrix.c,matrix.d,matrix.e,matrix.f);
-    paint.translate(-ox,-oy);
-  }
+  // Freeze the same decoded frame and use its actual CSS crop.
   function background() {
-    const world=$('.universe'),scene=$('.horizon'),plate=scene.parentElement;
-    paint.save();
-    localTransform(world);
-    const w=plate.offsetWidth,h=plate.offsetHeight;
-    const x=plate.offsetLeft-w,y=plate.offsetTop-h/2;
-    if(scene.naturalWidth){
-      paint.drawImage(window.platePixels(scene)||scene,x,y,w,h);
-      const css=getComputedStyle(scene);
-      function feather(key,fx,fy,dx,dy){
-        const f=parseFloat(css.getPropertyValue(key))*.01;
-        if(!f)return;
-        const g=paint.createLinearGradient(fx,fy,fx+dx*f,fy+dy*f);
-        g.addColorStop(0,'#030202');
-        if(key==='--cover-top'){g.addColorStop(.25,'#030202dd');g.addColorStop(.75,'#03020222');}
-        g.addColorStop(1,'#03020200');
-        paint.fillStyle=g;paint.fillRect(x,y,w,h);
-      }
-      feather('--cover-top',x,y,0,h);
-      feather('--cover-end',x,y+h,0,-h);
-      feather('--cover-left',x,y,w,0);
+    const movie=$('.shot video'), poster=$('.horizon');
+    const box=rect($('.shot'));
+    const frame=movie.readyState>=2 && movie.hasAttribute('data-live') ? movie : poster;
+    if(frame===movie || poster.naturalWidth) {
+      paint.drawImage(frame,box.left,box.top,box.width,box.height);
     }
-    paint.drawImage($('.stars'),0,0,world.clientWidth,world.clientHeight);
-    const disk=$('.plasma');
-    if(scene.naturalWidth&&disk.style.width){
-      window.orbitScene.paintDisk();
-      paint.drawImage(disk,parseFloat(disk.style.left),parseFloat(disk.style.top),parseFloat(disk.style.width),parseFloat(disk.style.height));
-    }
-    paint.restore();
-    const ship=$('.vessel'),hull=ship.querySelector('img');
-    if(hull.naturalWidth){
+    paint.drawImage($('.stars'),0,0,width,height);
+    if(width/height<=1.1) {
       paint.save();
-      localTransform(ship);
-      const lit=ship.querySelector('canvas');
-      paint.drawImage(lit||window.platePixels(hull)||hull,0,0,ship.offsetWidth,ship.offsetHeight);
+      paint.scale(width*.75,height*.37);
+      const veil=paint.createRadialGradient(.16,.18/.37,0,.16,.18/.37,1);
+      veil.addColorStop(0,'#0009');veil.addColorStop(1,'#0000');
+      paint.fillStyle=veil;
+      paint.fillRect(0,0,2,3);
       paint.restore();
+      const bottom=paint.createLinearGradient(0,height*.84,0,height);
+      bottom.addColorStop(0,'#0000');bottom.addColorStop(1,'#0008');
+      paint.fillStyle=bottom;paint.fillRect(0,height*.84,width,height*.16);
     }
     const shade=paint.createLinearGradient(0,0,0,height*.18);
     shade.addColorStop(0,'#000000a8');
@@ -95,7 +69,7 @@ window.createLens = function createLens(output) {
 
   function imprint() {
     paint.setTransform(surface.width/width,0,0,surface.height/height,0,0);
-    paint.fillStyle = '#030202';
+    paint.fillStyle = '#000002';
     paint.fillRect(0,0,width,height);
     if ($('.intro').hidden) {
       paint.drawImage($('.night'),0,0,width,height);

@@ -49,20 +49,10 @@ button:focus-visible, a:focus-visible {
 }
 ::selection { color: #120800; background: #ffce9d }
 .viewport {
-  /* Anchor the edge of the panoramic plate at the right side of the window. */
   --unit: min(1vw, 1.91vh);
   --pad: max(3.8vw, env(safe-area-inset-left));
-  --width: min(max(111vw, 215vh), 235vh);
-  --plate-right: 100%;
-  --top: 50%;
   --control-x: 94%;
-  --control-y: 49%;
-  --ship-x: 54%;
-  --ship-y: 77%;
-  --ship-w: min(13.5vh, 8.5vw);
-  --cover-top: 0%;
-  --cover-left: 0%;
-  --cover-end: 0%;
+  --control-y: 36%;
   --hero-y: 49.55%;
   --size: max(4.5rem, calc(10.38 * var(--unit)));
   --small: clamp(1rem, 1.83vw, 4.5rem);
@@ -75,7 +65,7 @@ button:focus-visible, a:focus-visible {
   overflow: hidden;
   overflow: clip;
 }
-.space, .stars, .sky > *, .space::after {
+.space, .stars, .shot > *, .shot noscript img, .space::after {
   display: block;
   position: absolute;
   inset: 0;
@@ -83,40 +73,26 @@ button:focus-visible, a:focus-visible {
   height: 100%;
   pointer-events: none;
 }
-.space { z-index: -1; user-select: none; background: #030202 }
-.universe {
-  position: absolute; inset: 0;
-  pointer-events: none;
-}
-.sky,.plasma {
+.space { z-index: -1; user-select: none; background: #000002 }
+.shot {
   position: absolute;
-  top: var(--top);
-  left: var(--plate-right);
-  width: var(--width);
-  aspect-ratio: 16 / 9;
-  transform: translate(-100%, -50%);
-  pointer-events: none;
+  aspect-ratio: 2048 / 1280;
+  height: clamp(100%, 77vw, 133%);
+  right: 0;
+  top: 47.8%;
+  transform: translateY(-50%);
 }
+.shot video:not([data-live]) { opacity: 0 }
 img[data-src]:not([src]) { visibility: hidden }
-.sky noscript img { width: 100%; height: 100% }
-.plasma { height: auto; display: block }
 .space::after {
   content: "";
   height: 18%;
   background: linear-gradient(180deg, rgb(0 0 0 / 66%), rgb(0 0 0 / 35%) 45%, transparent);
 }
-.vessel {
-  position: absolute;
-  z-index: 1;
-  width: var(--ship-w);
-  left: var(--ship-x);
-  top: var(--ship-y);
-  transform: translate(-50%, -50%);
-  transform-origin: 50% 50%;
-  will-change: transform;
-  aspect-ratio: 1;
+.viewport[data-page="home"][data-cinema] :is(header,.intro,.motion-control,.space::after) {
+  visibility: hidden;
+  pointer-events: none;
 }
-.vessel img, .vessel canvas { display: block; width: 100%; height: auto }
 header {
   position: absolute;
   z-index: 2;
@@ -283,75 +259,69 @@ nav [aria-current="page"]::after { transform: scaleX(1) }
   .back:hover .orbit svg { transform: translateX(-8%) }
 }
 @media (min-aspect-ratio: 205/100) {
-  .sky { mask-image: linear-gradient(to right, transparent, black 17%) }
   .viewport {
-    --cover-left: 17%;
-    --ship-x: calc(100vw - 79vh);
-    --ship-y: 77%;
-    --ship-w: 13.5vh;
     --links: clamp(.9375rem, 3vh, 2.2rem);
     --small: clamp(1rem, 3.25vh, 2.5rem);
   }
   .space::after { background: linear-gradient(#050302a1,transparent) }
 }
 @media (max-aspect-ratio: 149/100) {
-  .sky { mask-image: linear-gradient(180deg, transparent, #0002 calc(.25 * var(--cover-top)), #0008 calc(.5 * var(--cover-top)), #000e calc(.75 * var(--cover-top)), #000 var(--cover-top), #000 calc(100% - var(--cover-end)), transparent) }
   .viewport {
-    --top: 50%;
     --hero-y: 46%;
-    --ship-x: 51%;
-    --ship-y: 82%;
-    --ship-w: min(13.5vh, 11vw);
     --links: max(1rem, 1.75vw);
     --small: max(1.125rem, 2.1vw);
   }
 }
+@media (max-aspect-ratio: 138/100) {
+  .shot { top: 50%; height: 100% }
+}
 @media (max-aspect-ratio: 110/100) {
   .viewport {
-    --width: max(165vw, 131vh);
-    --top: 65%;
-    --control-y: 64%;
-    --cover-top: 15%;
-    --cover-end: 4%;
-    --hero-y: 31%;
+    --control-y: 38%;
     --pad: max(5vw, env(safe-area-inset-left));
-    --size: 12.5vw;
+    --size: min(12.5vw, 10vh);
     --small: max(1.0625rem, 2.55vw);
     --links: max(1rem, 2.18vw);
-    --ship-w: min(15vw, 12vh);
-    --ship-x: 40%;
-    --ship-y: 84%;
   }
   header { right: var(--pad); top: max(4vh, env(safe-area-inset-top)) }
   .brand { width: max(3rem, 7.5vw) }
-  .explore { margin-top: .24em; padding-top: calc(.23 * var(--size)) }
+  .intro {
+    top: 14.5%;
+    bottom: max(4.5%, env(safe-area-inset-bottom));
+    transform: none;
+    display: flex;
+    flex-direction: column;
+    align-items: flex-start;
+  }
+  .intro .explore { margin-top: auto; padding: 0 }
+  .intro .label { text-shadow: 0 1px 5px #000, 0 0 10px #000 }
+  .space::before {
+    content: "";
+    position: absolute;
+    inset: 0;
+    z-index: 1;
+    background: radial-gradient(ellipse 75% 37% at 12% 18%, #0009, transparent),
+                linear-gradient(transparent 84%, #0008);
+  }
+  .viewport[data-cinema] .space::before { visibility: hidden }
   .orbit { width: max(2.8rem, 6vw) }
 }
-@media (min-aspect-ratio: 4/5) and (max-aspect-ratio: 11/10) and (max-width: 740px) {
-  .viewport { --top: 66.5%; --control-y: 66%; --hero-y: 32%; --ship-x: 38% }
-  .intro .label { text-shadow: 0 1px 5px #000, 0 0 10px #000 }
-}
 @media (max-aspect-ratio: 4/5) {
+  /* In the panoramic frame, the original shot occupies x = 1200..1920. */
+  .shot { transform: translate(clamp(0%, 34.375% - 80vw, 34.375%), -50%) }
   .viewport {
-    --width: max(205vw, 125vh);
-    --top: 71.8%;
-    --control-y: 71%;
-    --hero-y: 29%;
-    --cover-top: 23%;
-    --cover-end: 7%;
-    --size: min(21vw, 10.4vh);
+    --control-y: 39%;
+    --control-x: 92%;
+    --size: min(16.5vw, 8.5vh);
     --small: clamp(1.06rem, 4.45vw, 2.5vh);
     --links: clamp(.92rem, 3.95vw, 2.4vh);
-    --ship-x: 21%;
-    --ship-y: 87%;
-    --ship-w: min(21vw, 10.5vh);
     --pad: max(5.5vw, env(safe-area-inset-left));
   }
   header { align-items: center; top: max(3.6vh, env(safe-area-inset-top)) }
   .brand { width: clamp(2.45rem, 11vw, 7vh) }
   nav { gap: clamp(.9rem, 4.3vw, 3.35vh); font-size: clamp(.875rem, 3.65vw, 2.2vh) }
-  .role { margin-top: max(1.13em, calc(.237 * var(--size))) }
-  .explore { margin-top: 0; padding-top: min(5.3vw, 2.8vh); gap: 1rem }
+  .role { margin-top: 1.8vh }
+  .explore { gap: 1rem }
   .orbit { width: clamp(2.65rem, 11.6vw, 6vh); border-width: 1.5px }
 }
 @media (max-width: 370px) {

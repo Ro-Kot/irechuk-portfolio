@@ -10,24 +10,8 @@
   <link rel="preload" href="assets/manrope.woff2" as="font" type="font/woff2" crossorigin>
   <link rel="preload" href="assets/montserrat.woff2" as="font" type="font/woff2" crossorigin>
   <link rel="preload" href="assets/montserrat-latin.woff2" as="font" type="font/woff2" crossorigin>
-  <script id="scene-hint">
-    (() => {
-      if (['#projects','#about','#contact'].includes(location.hash)) return;
-      const link = document.createElement('link');
-      link.rel = 'preload';
-      if(window.createImageBitmap && /^https?:$/.test(location.protocol)) {
-        link.as = 'fetch';
-        link.crossOrigin = 'anonymous';
-      } else link.as = 'image';
-      link.fetchPriority = 'high';
-      link.href = 'assets/horizon-cinematic-4k.webp';
-      document.head.append(link);
-    })();
-  </script>
   <link rel="stylesheet" href="style.css">
   <script src="starlight.js" defer></script>
-  <script src="motion.js" defer></script>
-  <script src="hull.js" defer></script>
   <script src="main.js" defer></script>
   <script src="lens.js" defer></script>
   <script src="passage.js" defer></script>
@@ -35,17 +19,12 @@
 <body>
   <div id="home" class="viewport" data-page="home">
     <div class="space" aria-hidden="true">
-      <div class="universe">
-        <div class="sky">
-          <img class="horizon" data-src="assets/horizon-cinematic-4k.webp" width="3840" height="2160" alt="" fetchpriority="high">
-          <noscript><img src="assets/horizon-cinematic-4k.webp" width="3840" height="2160" alt=""></noscript>
-        </div>
-        <canvas class="stars"></canvas>
-        <canvas class="plasma"></canvas>
+      <div class="shot">
+        <img class="horizon" data-src="assets/still.webp" alt="" width="2048" height="1280" fetchpriority="high">
+        <video muted playsinline loop preload="none" disablepictureinpicture data-src="assets/cinema.mp4"></video>
+        <noscript><img src="assets/still.webp" alt=""></noscript>
       </div>
-      <div class="vessel">
-        <img data-src="assets/endurance.webp" alt="" width="768" height="768">
-      </div>
+      <canvas class="stars"></canvas>
     </div>
 
     <header>
