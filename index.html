@@ -10,13 +10,16 @@
   <link rel="preload" href="assets/manrope.woff2" as="font" type="font/woff2" crossorigin>
   <link rel="preload" href="assets/montserrat.woff2" as="font" type="font/woff2" crossorigin>
   <link rel="preload" href="assets/montserrat-latin.woff2" as="font" type="font/woff2" crossorigin>
-  <link rel="stylesheet" href="style.css">
-  <script src="starlight.js" defer></script>
-  <script src="ship.js" defer></script>
-  <script src="loop.js" defer></script>
-  <script src="main.js" defer></script>
-  <script src="lens.js" defer></script>
-  <script src="passage.js" defer></script>
+  <link rel="stylesheet" href="style.css?v=6aecfcb38420">
+  <script src="starlight.js?v=6248ab8e4f95" defer></script>
+  <script src="ship.js?v=5c84ebca87c5" defer></script>
+  <script src="loop.js?v=0592625a6cb3" defer></script>
+  <script src="main.js?v=eba1fbbefb54" defer></script>
+  <script src="lens.js?v=797feee8287f" defer></script>
+  <script src="content.js?v=8a78d5987885" defer></script>
+  <script src="signal.js?v=6df2861699b0" defer></script>
+  <script src="chapters.js?v=9176b4d26b4d" defer></script>
+  <script src="passage.js?v=1afbb27fab81" defer></script>
 </head>
 <body>
   <div id="home" class="viewport" data-page="home">
@@ -51,14 +54,63 @@
         <span class="label">Смотреть проекты</span>
       </a>
     </main>
-    <main class="chapter" hidden>
-      <canvas class="night" aria-hidden="true"></canvas>
-      <h1 tabindex="-1"></h1>
-      <a href="#home" data-section="home" class="explore back">
-        <span class="orbit"><svg viewBox="0 0 28 28" fill="none" stroke="currentColor" stroke-width="1.5" aria-hidden="true"><path d="M26 14H2m10-10L2 14l10 10"/></svg></span>
-        <span class="label">На главную</span>
-      </a>
+    <main class="chapter projects" data-view="projects" hidden>
+      <canvas class="dust" aria-hidden="true"></canvas>
+      <div class="scenery"><div class="ridge"><img class="terrain" decoding="async" alt="" data-src="assets/ridge.webp"></div></div>
+      <div class="project-layout">
+        <h1 tabindex="-1">Проекты</h1>
+        <ol class="project-list subcopy"></ol>
+      </div>
     </main>
+    <main class="chapter about" data-view="about" hidden>
+      <canvas class="dust" aria-hidden="true"></canvas>
+      <div class="bio">
+        <h1 tabindex="-1">Обо мне</h1>
+        <div class="subcopy">
+          <h2>Егор Иречук <small>SOC L1</small></h2>
+          <p class="introduction"></p>
+          <div class="topics">
+            <button type="button" data-info="skills">Навыки</button>
+            <button type="button" data-info="practice">Проектный опыт</button>
+          </div>
+          <a class="download" href="assets/irechuk-egor.pdf" download="Иречук-Егор.pdf">
+            <i><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.45" aria-hidden="true"><path d="M12 2v15m-6-6 6 6 6-6M3 16v5h18v-5"/></svg></i>Скачать резюме
+          </a>
+        </div>
+      </div>
+      <div class="portrait-frame" aria-hidden="true"><div class="portrait">
+        <img alt="" decoding="async" data-src="assets/explorer.webp"></div>
+      </div>
+    </main>
+    <main class="chapter reach" data-view="contact" hidden>
+      <div class="scenery"><img id="earth" alt="" decoding="async" data-small-src="assets/earth-2048.webp" data-src="assets/earth.webp"></div>
+      <canvas id="stars" aria-hidden="true"></canvas>
+      <div class="contact-copy">
+        <h1 tabindex="-1">На связи.</h1>
+        <div class="subcopy">
+          <p>Обсудим проект или работу в команде?</p>
+          <p class="feedback" role="status"></p>
+        </div>
+      </div>
+      <svg class="trajectory" aria-hidden="true">
+        <defs>
+          <linearGradient id="gold-thread" x1="0%" y1="100%" x2="95%" y2="0%">
+            <stop stop-color="#ffce8f" stop-opacity="0"/>
+            <stop offset=".23" stop-color="#ffce8f" stop-opacity=".4"/>
+            <stop offset=".75" stop-color="#ffce8f" stop-opacity=".4"/>
+            <stop offset="1" stop-color="#ffce8f" stop-opacity="0"/>
+          </linearGradient>
+        </defs>
+        <path id="trail" stroke="url(#gold-thread)" fill="none"/>
+      </svg>
+      <div class="links subcopy"></div>
+      <canvas id="burst" aria-hidden="true"></canvas>
+      <div id="location" role="status"></div>
+      <button class="credits" data-info="credits" type="button">Снимки Земли</button>
+    </main>
+    <button class="pause-chapter" type="button" hidden aria-label="Приостановить анимацию" aria-keyshortcuts="Space">
+      <svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path class="stop-bars" d="M7 5h3v14H7zM14 5h3v14h-3z"/><path class="play-triangle" d="M7 4v16l13-8Z"/></svg>
+    </button>
     <button class="motion-control" type="button" aria-label="Приостановить анимацию" aria-keyshortcuts="Space">
       <svg viewBox="0 0 48 48" class="motion-icon" aria-hidden="true">
         <path class="play" fill="currentColor" d="M17 11 36 24 17 37Z"/>
@@ -70,5 +122,9 @@
     <canvas class="lens"></canvas>
     <canvas class="flight"></canvas>
   </div>
+  <dialog class="detail" aria-labelledby="detail-title">
+    <form method="dialog"><button class="close" aria-label="Закрыть"><svg viewBox="0 0 24 24" stroke="currentColor" stroke-width="1.5" aria-hidden="true"><path d="m5 5 14 14m0-14L5 19"/></svg></button></form>
+    <div class="detail-copy"></div>
+  </dialog>
 </body>
 </html>
