@@ -52,15 +52,14 @@ button:focus-visible, a:focus-visible {
   /* Anchor the edge of the panoramic plate at the right side of the window. */
   --unit: min(1vw, 1.91vh);
   --pad: max(3.8vw, env(safe-area-inset-left));
-  --width: min(max(100vw, 177.778vh), 205vh);
-  --overscan: 6vh;
-  --plate-right: calc(100% - 1vh);
+  --width: min(max(111vw, 215vh), 235vh);
+  --plate-right: 100%;
   --top: 50%;
   --control-x: 94%;
   --control-y: 49%;
-  --ship-x: 59%;
+  --ship-x: 58%;
   --ship-y: 77%;
-  --ship-w: min(19vh, 12vw);
+  --ship-w: min(13.5vh, 8.5vw);
   --cover-top: 0%;
   --cover-left: 0%;
   --cover-end: 0%;
@@ -86,18 +85,16 @@ button:focus-visible, a:focus-visible {
 }
 .space { z-index: -1; user-select: none; background: #030202 }
 .universe {
-  position: absolute; inset: calc(-1 * var(--overscan));
+  position: absolute; inset: 0;
   pointer-events: none;
 }
 .sky,.plasma {
   position: absolute;
   top: var(--top);
   left: var(--plate-right);
-  width: calc(var(--width) + 2.7 * var(--overscan));
+  width: var(--width);
   aspect-ratio: 16 / 9;
   transform: translate(-100%, -50%);
-  will-change: transform;
-  backface-visibility: hidden;
   pointer-events: none;
 }
 img[data-src]:not([src]) { visibility: hidden }
@@ -289,7 +286,7 @@ nav [aria-current="page"]::after { transform: scaleX(1) }
     --cover-left: 17%;
     --ship-x: calc(100vw - 69vh);
     --ship-y: 77%;
-    --ship-w: 20vh;
+    --ship-w: 13.5vh;
     --links: clamp(.9375rem, 3vh, 2.2rem);
     --small: clamp(1rem, 3.25vh, 2.5rem);
   }
@@ -302,14 +299,14 @@ nav [aria-current="page"]::after { transform: scaleX(1) }
     --hero-y: 46%;
     --ship-x: 55%;
     --ship-y: 82%;
-    --ship-w: min(19vh, 16vw);
+    --ship-w: min(13.5vh, 11vw);
     --links: max(1rem, 1.75vw);
     --small: max(1.125rem, 2.1vw);
   }
 }
 @media (max-aspect-ratio: 110/100) {
   .viewport {
-    --width: max(145vw, 114vh);
+    --width: max(165vw, 131vh);
     --top: 65%;
     --control-y: 64%;
     --cover-top: 15%;
@@ -319,7 +316,7 @@ nav [aria-current="page"]::after { transform: scaleX(1) }
     --size: 12.5vw;
     --small: max(1.0625rem, 2.55vw);
     --links: max(1rem, 2.18vw);
-    --ship-w: min(20vw, 16vh);
+    --ship-w: min(15vw, 12vh);
     --ship-x: 45%;
     --ship-y: 84%;
   }
@@ -334,10 +331,9 @@ nav [aria-current="page"]::after { transform: scaleX(1) }
 }
 @media (max-aspect-ratio: 4/5) {
   .viewport {
-    --width: max(180vw, 108vh);
+    --width: max(205vw, 125vh);
     --top: 71.8%;
     --control-y: 71%;
-    --overscan: 4.5vh;
     --hero-y: 29%;
     --cover-top: 18%;
     --cover-end: 7%;
@@ -346,7 +342,7 @@ nav [aria-current="page"]::after { transform: scaleX(1) }
     --links: clamp(.92rem, 3.95vw, 2.4vh);
     --ship-x: 25%;
     --ship-y: 87%;
-    --ship-w: min(28vw, 14vh);
+    --ship-w: min(21vw, 10.5vh);
     --pad: max(5.5vw, env(safe-area-inset-left));
   }
   header { align-items: center; top: max(3.6vh, env(safe-area-inset-top)) }

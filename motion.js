@@ -148,73 +148,72 @@ window.createAccretionDisk = function createAccretionDisk(canvas, sky) {
     gl.disable(gl.DEPTH_TEST);
   }
 
-  // On devices without WebGL use the same fitted orbital trajectories.
-  // The actual radiance in the plate gates each luminous filament so the
-  // fallback never draws a mechanical ring over empty space or the shadow.
+  // The Canvas renderer also transports the actual photographic emission.
+  // Three masks isolate the upper arc, lower arc, and the equatorial plane.
+  // Each image is sampled in the local orbital coordinates and crossfaded
+  // as its two advection parcels wrap, just as in the fragment renderer.
   function createFallback(){
     if(fallback)return;
     if(gl){
       const old=canvas;
-      canvas=document.createElement('canvas');
-      canvas.className=old.className;
-      old.replaceWith(canvas);
-      old.width=old.height=1;
-      gl=null;
+      canvas=document.createElement('canvas');canvas.className=old.className;
+      old.replaceWith(canvas);old.width=old.height=1;gl=null;
     }
-    const ctx=canvas.getContext('2d',{alpha:true});
+    const ctx=canvas.getContext('2d',{alpha:true,desynchronized:true});
     if(!ctx){fallback=()=>{};return;}
-    const field=document.createElement('canvas');
-    field.width=418;field.height=235;
-    const map=field.getContext('2d',{willReadFrequently:true});
-    map.drawImage(sky,0,0,418,235);
-    const colors=map.getImageData(0,0,418,235).data;
-    function intensity(x,y){
-      const ix=Math.floor(x/4), iy=Math.floor(y/4);
-      if(ix<0||ix>=418||iy<0||iy>=235)return 0;
-      const i=(iy*418+ix)*4;
-      const warmth=Math.max(0,colors[i]-colors[i+2])/255;
-      return warmth*colors[i]/255;
-    }
-    const fibres=[];
-    for(let i=0;i<1850;i++){
-      const ring=i<1500;
-      const radius=382+random()**1.15*510;
-      const top=random()>.48;
-      fibres.push({ring,top,radius,rate:.025*(430/radius)**1.5,
-        angle:(top?-1:1)*(1.56+random()*1.7),phase:random()*Math.PI*2,
-        x:680+random()*940,y:506+(random()-.5)*72,
-        width:.48+random()*1.05, length:5+random()**1.4*27,
-        alpha:.08+random()**2*.24});
+    const source=document.createElement('canvas');
+    source.width=836;source.height=471;
+    const read=source.getContext('2d',{willReadFrequently:true});
+    read.drawImage(sky,0,0,source.width,source.height);
+    const image=read.getImageData(0,0,source.width,source.height);
+    const smooth=(a,b,x)=>{const t=clamp((x-a)/(b-a));return t*t*(3-2*t);};
+    const layers=[];
+    for(let i=0;i<3;i++){
+      const layer=document.createElement('canvas');
+      layer.width=source.width;layer.height=source.height;
+      const g=layer.getContext('2d'), pixels=new ImageData(new Uint8ClampedArray(image.data),image.width,image.height);
+      for(let y=0;y<source.height;y++)for(let x=0;x<source.width;x++){
+        const k=(y*source.width+x)*4;
+        const r=pixels.data[k]/255,gc=pixels.data[k+1]/255,b=pixels.data[k+2]/255;
+        const px=x*imageWidth/source.width,py=y*imageHeight/source.height;
+        const warmth=smooth(0,.052,r-b),light=smooth(.002,.063,.5*r+.42*gc+.08*b);
+        const plane=1-smooth(16,65,Math.abs(py-506)),top=1-smooth(471,545,py);
+        const center=i===0?497:436;
+        const radius=Math.hypot(px-1771,py-center);
+        const orbitMask=smooth(365,374,radius)*(1-plane);
+        const sector=i===0?orbitMask*top:i===1?orbitMask*(1-top):plane;
+        pixels.data[k+3]=255*.78*sector*warmth*light*smooth(398,560,px);
+      }
+      g.putImageData(pixels,0,0);layers.push(layer);
     }
     fallback=(time)=>{
       const w=canvas.width/crop[2],h=canvas.height/crop[3];
       ctx.setTransform(w/imageWidth,0,0,h/imageHeight,-crop[0]*w,-crop[1]*h);
       ctx.clearRect(0,0,imageWidth,imageHeight);
-      ctx.lineCap='round';
-      ctx.strokeStyle='#ffcb73';
-      for(const f of fibres){
-        let x,y,bx,by;
-        if(f.ring){
-          const a=f.angle-time*f.rate,cy=f.top?497:436;
-          x=1771+f.radius*Math.cos(a);y=cy+f.radius*Math.sin(a);
-          const b=a-f.length/f.radius;
-          bx=1771+f.radius*Math.cos(b);by=cy+f.radius*Math.sin(b);
-          if((f.top&&y>484)||(!f.top&&y<536))continue;
-        }else{
-          x=680+((f.x-680-time*8)%940+940)%940;y=f.y;bx=x-f.length;by=y;
+      const phase=(time/10.4)%1,other=(phase+.5)%1,weight=.5-.5*Math.cos(phase*Math.PI*2);
+      ctx.globalCompositeOperation='lighter';
+      ctx.imageSmoothingEnabled=true;
+      for(let i=0;i<3;i++)for(const [f,a] of [[phase,weight],[other,1-weight]]){
+        ctx.save();ctx.globalAlpha=a;
+        if(i===2)ctx.translate(-(f-.5)*53,0);
+        else{
+          const cy=i===0?497:436;
+          ctx.translate(1771,cy);ctx.rotate(-(f-.5)*.178);ctx.translate(-1771,-cy);
         }
-        const visibility=Math.min(intensity(x,y),intensity(bx,by));
-        if(visibility<.025)continue;
-        const edge=clamp(y/(941*feather[0]))*clamp((941-y)/(941*feather[1]))*clamp(x/(1672*feather[2]));
-        ctx.globalAlpha=f.alpha*visibility*edge*(.75+.25*Math.sin(time+f.phase));
-        ctx.lineWidth=f.width;
-        ctx.beginPath();ctx.moveTo(x,y);ctx.lineTo(bx,by);ctx.stroke();
+        ctx.drawImage(layers[i],0,0,imageWidth,imageHeight);ctx.restore();
       }
       ctx.globalAlpha=1;
+      ctx.globalCompositeOperation='destination-in';
+      const edges=[[0,0,0,imageHeight*feather[0]],[0,imageHeight,0,imageHeight*(1-feather[1])],[0,0,imageWidth*feather[2],0]];
+      for(let i=0;i<3;i++)if(feather[i]>.0001){
+        const gradient=ctx.createLinearGradient(...edges[i]);gradient.addColorStop(0,'#0000');gradient.addColorStop(1,'#000');
+        ctx.fillStyle=gradient;ctx.fillRect(0,0,imageWidth,imageHeight);
+      }
+      ctx.globalCompositeOperation='source-over';
     };
   }
   function allocate(){
-    const target=fallback?1250000:budget;
+    const target=fallback?Math.min(1100000,budget):budget;
     const d=density*Math.sqrt(Math.min(1,target/nativeArea));
     const width=Math.max(1,Math.round(viewWidth*d)),height=Math.max(1,Math.round(viewHeight*d));
     if(canvas.width!==width)canvas.width=width;
@@ -231,8 +230,7 @@ window.createAccretionDisk = function createAccretionDisk(canvas, sky) {
     const width=plate.offsetWidth,height=plate.offsetHeight;
     const x=plate.offsetLeft-width,y=plate.offsetTop-height/2;
     if(!width||!height||!world.clientWidth||!world.clientHeight)return;
-    // Use untransformed layout coordinates. The entire overscanned world is
-    // rotated later by the compositor, without resizing either GPU surface.
+    // Use local camera coordinates and render only the visible emitting slice.
     const left=Math.max(0,x+width*.24),top=Math.max(0,y);
     viewWidth=Math.min(x+width,world.clientWidth)-left;
     viewHeight=Math.min(y+height,world.clientHeight)-top;
@@ -268,6 +266,7 @@ window.createAccretionDisk = function createAccretionDisk(canvas, sky) {
     previousTime=time;
     if(lost||!nativeArea)return;
     if(fallback){
+      if(now)calibrate(now);
       if(!now||now-lastDraw>=31){fallback(time);lastDraw=now||0;}
       return;
     }
