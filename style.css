@@ -87,8 +87,6 @@ button:focus-visible, a:focus-visible {
 .space { z-index: -1; user-select: none; background: #030202 }
 .universe {
   position: absolute; inset: calc(-1 * var(--overscan));
-  transform-origin: 96% 52%;
-  will-change: transform;
   pointer-events: none;
 }
 .sky,.plasma {
@@ -98,6 +96,8 @@ button:focus-visible, a:focus-visible {
   width: calc(var(--width) + 2.7 * var(--overscan));
   aspect-ratio: 16 / 9;
   transform: translate(-100%, -50%);
+  will-change: transform;
+  backface-visibility: hidden;
   pointer-events: none;
 }
 img[data-src]:not([src]) { visibility: hidden }

@@ -42,7 +42,7 @@ window.createLens = function createLens(output) {
   // transform and local transform origin used by the live scene.
   function localTransform(element) {
     const css=getComputedStyle(element);
-    const matrix=new DOMMatrix(css.transform);
+    const matrix=new DOMMatrix(css.transform==='none'?undefined:css.transform);
     const [ox,oy]=css.transformOrigin.split(' ').map(parseFloat);
     paint.translate(element.offsetLeft+ox,element.offsetTop+oy);
     paint.transform(matrix.a,matrix.b,matrix.c,matrix.d,matrix.e,matrix.f);
@@ -52,6 +52,11 @@ window.createLens = function createLens(output) {
     const world=$('.universe'),scene=$('.horizon'),plate=scene.parentElement;
     paint.save();
     localTransform(world);
+    const px=world.clientWidth*.96,py=world.clientHeight*.52;
+    function camera() {
+      paint.translate(px,py);paint.rotate(window.orbitScene.cameraAngle*Math.PI/180);paint.translate(-px,-py);
+    }
+    paint.save();camera();
     const w=plate.offsetWidth,h=plate.offsetHeight;
     const x=plate.offsetLeft-w,y=plate.offsetTop-h/2;
     if(scene.naturalWidth){
@@ -68,12 +73,15 @@ window.createLens = function createLens(output) {
       feather('--cover-end',x,y+h,0,-h);
       feather('--cover-left',x,y,w,0);
     }
+    paint.restore();
     paint.drawImage($('.stars'),0,0,world.clientWidth,world.clientHeight);
+    paint.save();camera();
     const disk=$('.plasma');
     if(scene.naturalWidth&&disk.style.width){
       window.orbitScene.paintDisk();
       paint.drawImage(disk,parseFloat(disk.style.left),parseFloat(disk.style.top),parseFloat(disk.style.width),parseFloat(disk.style.height));
     }
+    paint.restore();
     paint.restore();
     const ship=$('.vessel'),hull=ship.querySelector('img');
     if(hull.naturalWidth){

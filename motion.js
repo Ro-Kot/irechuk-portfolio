@@ -10,7 +10,7 @@ window.createAccretionDisk = function createAccretionDisk(canvas, sky) {
   let gl, program, tick, pixelScale, cropLocation, featherLocation;
   let fallback, lost = false, previousTime = 0;
   let viewWidth=0, viewHeight=0, nativeArea=0, density=1;
-  let budget=2200000, previousFrame=0, sampleSum=0, sampleCount=0, settle=4;
+  let budget=1350000, previousFrame=0, sampleSum=0, sampleCount=0, settle=3, lastDraw=0;
   let seed=0x5cab723d;
   const random=()=>((seed=Math.imul(seed,1664525)+1013904223>>>0)/4294967296);
   const clamp=x=>Math.max(0,Math.min(1,x));
@@ -51,16 +51,16 @@ window.createAccretionDisk = function createAccretionDisk(canvas, sky) {
       vec2 coordinate=p+vec2(time+shift,0.);
       float broad=texture(noiseMap,coordinate*vec2(.51,.46)).r;
       float strand=texture(noiseMap,coordinate*vec2(1.37,1.81)).g;
-      float fine=texture(noiseMap,coordinate*vec2(2.31,4.27)).b;
-      fine=mix(.5,fine,smoothstep(.64,1.75,pixelScale));
+      float fine=.5;
+      if(pixelScale>.64)fine=mix(.5,texture(noiseMap,coordinate*vec2(2.31,4.27)).b,smoothstep(.64,1.75,pixelScale));
       return (broad-.5)*.35+(strand-.5)*.28+(fine-.5)*.15;
     }
     void main(){
       vec2 p=uv*size;
       vec3 original=texture(plate,uv).rgb;
       float lumin=luminance(original);
-      float emission=smoothstep(.011,.14,lumin)*smoothstep(.0,.085,original.r-original.b);
-      if(emission<.003 || p.x<405.){result=vec4(0.);return;}
+      float emission=smoothstep(.002,.063,lumin)*smoothstep(.0,.052,original.r-original.b);
+      if(emission<.003 || p.x<385.){result=vec4(0.);return;}
       float top=1.-smoothstep(471.,545.,p.y);
       vec2 origin=vec2(1771.,mix(436.,497.,top));
       vec2 radial=p-origin;
@@ -68,39 +68,44 @@ window.createAccretionDisk = function createAccretionDisk(canvas, sky) {
       float omega=pow(430./max(radius,370.),1.52);
       float plane=abs(p.y-506.);
       float planeWeight=1.-smoothstep(16.,65.,plane);
-      float shadow=smoothstep(363.,383.,radius);
+      float shadow=smoothstep(365.,374.,radius);
       float arc=(1.-planeWeight)*shadow;
       // Two advection parcels return to their source at different times.
       // The cosine weights are zero at each parcel's wrapping point.
-      const float period=8.0;
+      const float period=10.4;
       float phase=fract(t/period), other=fract(phase+.5);
       float weight=.5-.5*cos(phase*2.*PI);
-      float amplitude=.156*omega;
+      float amplitude=.212*omega;
       float bend=mix(.84,1.,top);
-      vec3 a=rotateSample(p,origin,(phase-.5)*amplitude*bend);
-      vec3 b=rotateSample(p,origin,(other-.5)*amplitude*bend);
-      vec3 movedArc=mix(b,a,weight);
-      // The near side of the disk is an almost edge-on plane. Follow its
-      // flux tangentially and keep its thickness and intersection fixed.
-      float speed=35.+22.*smoothstep(690.,1350.,p.x);
-      vec3 nearA=texture(plate,vec2(clamp((p.x+(phase-.5)*speed)/1672.,0.,1.),uv.y)).rgb;
-      vec3 nearB=texture(plate,vec2(clamp((p.x+(other-.5)*speed)/1672.,0.,1.),uv.y)).rgb;
-      vec3 nearStream=mix(nearB,nearA,weight);
+      vec3 movedArc=original,nearStream=original;
+      float arcGas=0.,planeGas=0.;
+      if(arc>.001){
+        vec3 a=rotateSample(p,origin,(phase-.5)*amplitude*bend);
+        vec3 b=rotateSample(p,origin,(other-.5)*amplitude*bend);
+        movedArc=mix(b,a,weight);
+        vec2 orbit=vec2(angle/(2.*PI),radius/1330.);
+        arcGas=ribbon(orbit,t*.009*omega,0.);
+      }
+      if(planeWeight>.001){
+        // The near stream travels along the projected equatorial plane.
+        float speed=35.+22.*smoothstep(690.,1350.,p.x);
+        vec3 nearA=texture(plate,vec2(clamp((p.x+(phase-.5)*speed)/1672.,0.,1.),uv.y)).rgb;
+        vec3 nearB=texture(plate,vec2(clamp((p.x+(other-.5)*speed)/1672.,0.,1.),uv.y)).rgb;
+        nearStream=mix(nearB,nearA,weight);
+        vec2 equator=vec2(p.x/1500.,(p.y-506.)/1130.);
+        planeGas=ribbon(equator,t*.010,.6);
+      }
       vec3 moving=mix(movedArc,nearStream,planeWeight);
-      // The same noise coordinates follow the arc or equatorial flow. Fine
-      // fibres exist at the native pixel grid rather than in a stretched GIF.
-      vec2 orbit=vec2(angle/(2.*PI),radius/1330.);
-      vec2 equator=vec2(p.x/1500.,(p.y-506.)/1130.);
-      float turbulence=mix(ribbon(orbit,t*.009*omega,0.),ribbon(equator,t*.010,.6),planeWeight);
+      float turbulence=mix(arcGas,planeGas,planeWeight);
       float knots=sin(angle*22.+radius*.033-t*1.17*omega)*.5+
                   sin(angle*49.-radius*.051-t*.94*omega)*.23;
       float heat=turbulence*.54+knots*.10*(1.-planeWeight);
-      float mask=emission*max(planeWeight,arc)*smoothstep(460.,720.,p.x);
+      float mask=emission*max(planeWeight,arc)*smoothstep(398.,560.,p.x);
       // Preserve the photographed envelope near the photon orbit and in the
       // bright narrow equator. Flow changes texture, never the shadow shape.
-      moving=mix(original,moving,.76*max(planeWeight,arc));
+      moving=mix(original,moving,.96*max(planeWeight,arc));
       moving*=1.+heat;
-      float opacity=mix(.56,.81,smoothstep(.62,1.7,pixelScale))*mask;
+      float opacity=mix(.62,.95,smoothstep(.64,1.8,pixelScale))*mask;
       float edge=clamp(uv.y/feather.x,0.,1.)*clamp((1.-uv.y)/feather.y,0.,1.)*clamp(uv.x/feather.z,0.,1.);
       result=vec4(clamp(moving,0.,1.)*opacity,opacity)*edge;
     }`;
@@ -211,8 +216,9 @@ window.createAccretionDisk = function createAccretionDisk(canvas, sky) {
   function allocate(){
     const target=fallback?1250000:budget;
     const d=density*Math.sqrt(Math.min(1,target/nativeArea));
-    canvas.width=Math.max(1,Math.round(viewWidth*d));
-    canvas.height=Math.max(1,Math.round(viewHeight*d));
+    const width=Math.max(1,Math.round(viewWidth*d)),height=Math.max(1,Math.round(viewHeight*d));
+    if(canvas.width!==width)canvas.width=width;
+    if(canvas.height!==height)canvas.height=height;
     if(gl&&!lost){
       gl.viewport(0,0,canvas.width,canvas.height);
       gl.uniform1f(pixelScale,canvas.width/(crop[2]*imageWidth));
@@ -227,7 +233,7 @@ window.createAccretionDisk = function createAccretionDisk(canvas, sky) {
     if(!width||!height||!world.clientWidth||!world.clientHeight)return;
     // Use untransformed layout coordinates. The entire overscanned world is
     // rotated later by the compositor, without resizing either GPU surface.
-    const left=Math.max(0,x+width*.236),top=Math.max(0,y);
+    const left=Math.max(0,x+width*.24),top=Math.max(0,y);
     viewWidth=Math.min(x+width,world.clientWidth)-left;
     viewHeight=Math.min(y+height,world.clientHeight)-top;
     if(viewWidth<=0||viewHeight<=0)return;
@@ -240,28 +246,32 @@ window.createAccretionDisk = function createAccretionDisk(canvas, sky) {
     density=Math.min(devicePixelRatio||1,5120/viewWidth,5120/viewHeight);
     nativeArea=viewWidth*viewHeight*density*density;
     Object.assign(canvas.style,{left:left+'px',top:top+'px',width:viewWidth+'px',height:viewHeight+'px',transform:'none'});
-    previousFrame=sampleSum=sampleCount=0;settle=4;
+    previousFrame=sampleSum=sampleCount=lastDraw=0;settle=3;
     allocate();
   }
   function calibrate(now){
     const elapsed=now-previousFrame;previousFrame=now;
-    if(elapsed<5||elapsed>250)return;
+    if(elapsed<5||elapsed>1400)return;
     if(settle){settle--;return;}
     sampleSum+=elapsed;
-    if(++sampleCount<16)return;
+    sampleCount++;
+    if(sampleCount<12 && sampleSum<450)return;
     const frame=sampleSum/sampleCount;
     sampleSum=sampleCount=0;
     const current=Math.min(nativeArea,budget);
     let next=current;
-    if(frame>39&&current>530000)next=Math.max(520000,Math.floor(current*29/frame));
-    else if(frame<21.5&&current<nativeArea)next=Math.min(nativeArea,Math.floor(current*1.32));
-    if(Math.abs(next-current)>current*.045){budget=next;settle=6;allocate();}
+    if(frame>36&&current>365000)next=Math.max(360000,Math.floor(current*29/frame));
+    else if(frame<19.5&&current<nativeArea)next=Math.min(nativeArea,Math.floor(current*1.25));
+    if(Math.abs(next-current)>current*.045){budget=next;settle=4;allocate();}
   }
   function draw(time,now){
     previousTime=time;
     if(lost||!nativeArea)return;
-    if(fallback){fallback(time);return;}
-    if(now)calibrate(now);
+    if(fallback){
+      if(!now||now-lastDraw>=31){fallback(time);lastDraw=now||0;}
+      return;
+    }
+    if(now){calibrate(now);if(now-lastDraw<29)return;lastDraw=now;}
     gl.uniform1f(tick,time%4096);
     gl.drawArrays(gl.TRIANGLES,0,3);
   }
@@ -279,5 +289,5 @@ window.createAccretionDisk = function createAccretionDisk(canvas, sky) {
       lost=false;resize();draw(previousTime);
     });
   }
-  return {resize,draw,get software(){return !!fallback;}};
+  return {resize,draw,get software(){return !!fallback;},get element(){return canvas;}};
 };
