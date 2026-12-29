@@ -2,15 +2,16 @@
 // substructure are rasterized onto the device pixel grid, not the backdrop.
 window.drawStarfield = function drawStarfield(canvas, lensImage) {
   'use strict';
-  const bounds = canvas.getBoundingClientRect();
-  const sky = lensImage.getBoundingClientRect();
-  if (!bounds.width || !sky.width) return;
-  const density = Math.min(window.devicePixelRatio || 1, 5120/bounds.width, 5120/bounds.height);
-  const W = canvas.width = Math.round(density*bounds.width);
-  const H = canvas.height = Math.round(density*bounds.height);
-  const scale = sky.width*density/1672;
-  const x0 = (sky.left - bounds.left)*density, y0 = (sky.top - bounds.top)*density;
-  const cx = x0+1162*scale, cy = y0+462*scale;
+  const bounds={width:canvas.clientWidth,height:canvas.clientHeight};
+  const sky=lensImage.parentElement;
+  if(!bounds.width||!sky.offsetWidth)return;
+  const density=Math.min(window.devicePixelRatio||1,5120/bounds.width,5120/bounds.height);
+  const W=canvas.width=Math.round(density*bounds.width);
+  const H=canvas.height=Math.round(density*bounds.height);
+  const scale=sky.offsetWidth*density/1672;
+  const x0=(sky.offsetLeft-sky.offsetWidth)*density;
+  const y0=(sky.offsetTop-sky.offsetHeight/2)*density;
+  const cx = x0+1771*scale, cy = y0+477*scale;
   const g = canvas.getContext('2d',{alpha:true});
   if (!g) return;
   let state = 0x71e43269;
@@ -23,7 +24,7 @@ window.drawStarfield = function drawStarfield(canvas, lensImage) {
   const tau = 2*Math.PI;
   const clamp = n => Math.min(1,Math.max(0,n));
   const size = Math.max(.96,Math.min(1.9,Math.pow(density,.48) * Math.pow(bounds.width/1440,.16)));
-  const N = Math.round(Math.min(14000,1350*Math.pow(W*H/1000000,.85)));
+  const N = Math.round(Math.min(3200,410*Math.pow(W*H/1000000,.78)));
   const spectrum = ['#d3defb','#f2f4ff','#fdf7ed','#fff7f2','#fff1e0','#ffd8ad'];
   g.save();
   for(let i=0;i<N;i++){
@@ -33,11 +34,11 @@ window.drawStarfield = function drawStarfield(canvas, lensImage) {
     const value = random(), l = value**6, tint = Math.floor(random()*spectrum.length);
     const skew = random(), offset = random();
     // Occlusion by the shadow and by the dense, forward part of the disk.
-    const attenuation = clamp((r-311)/175) * clamp((Math.abs(.31503*u+.94909*v-56)-80)/126);
+    const attenuation = clamp((r-760)/220) * clamp((Math.abs(v-29)-29)/85);
     if(attenuation<=.01) continue;
     const x = Math.floor(sx)+.5, y = Math.floor(sy)+.5;
-    const strength = (.16+.82*value**2.5)*attenuation;
-    const radius = (.28+.44*l+skew*.22)*size;
+    const strength = (.075+.63*value**3)*attenuation;
+    const radius = (.24+.36*l+skew*.17)*size;
     g.globalAlpha = strength;
     g.fillStyle = spectrum[tint];
     if(radius<=.52) {

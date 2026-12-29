@@ -12,8 +12,7 @@
   <link rel="preload" href="assets/montserrat-latin.woff2" as="font" type="font/woff2" crossorigin>
   <script id="scene-hint">
     (() => {
-      const routes = new Map([['#projects','pulsar'],['#about','sirius'],['#contact','saturn']]);
-      const first = routes.get(location.hash) || 'radiance-4k';
+      if (['#projects','#about','#contact'].includes(location.hash)) return;
       const link = document.createElement('link');
       link.rel = 'preload';
       if(window.createImageBitmap && /^https?:$/.test(location.protocol)) {
@@ -21,7 +20,7 @@
         link.crossOrigin = 'anonymous';
       } else link.as = 'image';
       link.fetchPriority = 'high';
-      link.href = 'assets/' + first + '.webp';
+      link.href = 'assets/horizon-cinematic-4k.webp';
       document.head.append(link);
     })();
   </script>
@@ -30,23 +29,21 @@
   <script src="motion.js" defer></script>
   <script src="main.js" defer></script>
   <script src="lens.js" defer></script>
-  <script src="globe.js" defer></script>
-  <script src="magnetosphere.js" defer></script>
-  <script src="worlds.js" defer></script>
   <script src="passage.js" defer></script>
 </head>
 <body>
   <div id="home" class="viewport" data-page="home">
     <div class="space" aria-hidden="true">
-      <div class="sky">
-        <img class="horizon" data-src="assets/radiance-4k.webp" width="3840" height="2160" alt="" fetchpriority="high">
-        <noscript><img src="assets/radiance-4k.webp" width="3840" height="2160" alt=""></noscript>
+      <div class="universe">
+        <div class="sky">
+          <img class="horizon" data-src="assets/horizon-cinematic-4k.webp" width="3840" height="2160" alt="" fetchpriority="high">
+          <noscript><img src="assets/horizon-cinematic-4k.webp" width="3840" height="2160" alt=""></noscript>
+        </div>
+        <canvas class="stars"></canvas>
+        <canvas class="plasma"></canvas>
       </div>
-      <canvas class="stars"></canvas>
-      <canvas class="plasma"></canvas>
       <div class="vessel">
-        <img data-src="assets/ship.webp" alt="" width="1774" height="887">
-        <canvas class="exhaust" width="400" height="160"></canvas>
+        <img data-src="assets/vessel-ring.webp" alt="" width="1254" height="1254">
       </div>
     </div>
 
@@ -72,12 +69,7 @@
       </a>
     </main>
     <main class="chapter" hidden>
-      <div class="cosmos" aria-hidden="true">
-        <canvas class="night"></canvas>
-        <canvas class="flux" hidden></canvas>
-        <canvas class="globe"></canvas>
-        <canvas class="emission"></canvas>
-      </div>
+      <canvas class="night" aria-hidden="true"></canvas>
       <h1 tabindex="-1"></h1>
       <a href="#home" data-section="home" class="explore back">
         <span class="orbit"><svg viewBox="0 0 28 28" fill="none" stroke="currentColor" stroke-width="1.5" aria-hidden="true"><path d="M26 14H2m10-10L2 14l10 10"/></svg></span>
@@ -90,11 +82,6 @@
         <path class="pause" fill="none" stroke="currentColor" stroke-width="3.5" d="M19 11V37M29 11V37"/>
       </svg>
     </button>
-  </div>
-  <div hidden aria-hidden="true">
-    <img id="pulsar" data-src="assets/pulsar.webp" alt="" decoding="async">
-    <img id="sirius" data-src="assets/sirius.webp" alt="" decoding="async">
-    <img id="saturn" data-src="assets/saturn.webp" alt="" decoding="async">
   </div>
   <div class="passage" aria-hidden="true" hidden>
     <canvas class="lens"></canvas>

@@ -31,7 +31,57 @@
     return Math.min(devicePixelRatio||1,5120/w,5120/h,Math.sqrt(9e6/(w*h)));
   }
 
-  const skies = window.chapterSky;
+  // The destination sky is a fixed field of stars. The band of dust below
+  // the title is projected around the limb of a much larger body.
+  function night() {
+    if (chapter.hidden) return;
+    const sky = $('.night');
+    const {width:w, height:h} = sky.getBoundingClientRect();
+    const scale = scaleFor(w,h);
+    const W = sky.width = Math.round(w*scale);
+    const H = sky.height = Math.round(h*scale);
+    const ctx = sky.getContext('2d',{alpha:false});
+    const random = randomSequence(506820);
+    const unit = Math.max(.85,Math.min(2.2,Math.sqrt(Math.max(W,H)/1260)));
+    ctx.fillStyle = '#010101';
+    ctx.fillRect(0,0,W,H);
+    const spectrum = ['#fae1c4','#f8f6f1','#f5fbff','#d6e0ed'];
+    const n = Math.round(2200*Math.pow(W*H/1e6,.7));
+    for (let i=0;i<n;i++) {
+      const x = Math.floor(random()*W), y = Math.floor(random()*H);
+      const q = random()**5;
+      const a = .12+.83*q;
+      const size = Math.max(1,unit*(.45+q*.87));
+      ctx.globalAlpha = a;
+      ctx.fillStyle = spectrum[Math.floor(random()*4)];
+      ctx.fillRect(x,y,size,size);
+      if (q>.97) {
+        ctx.globalAlpha = .14;
+        ctx.fillRect(x-2*unit,y,5*unit,unit);
+        ctx.fillRect(x,y-2*unit,unit,5*unit);
+      }
+    }
+    const R = Math.max(W*1.04,H*.89);
+    const x0 = W*.59, y0 = H*.86 + R;
+    const light = ctx.createRadialGradient(x0,y0,R-.12*H,x0,y0,R+.37*H);
+    for(const [offset,color] of [[0,'#000000'],[.19,'#060404'],[.238,'#381e0f'],[.244,'#ffe7ca'],
+                                  [.247,'#a46737'],[.253,'#442311'],[.29,'#180d08'],[.44,'#090605'],[1,'#01010100']])
+      light.addColorStop(offset,color);
+    ctx.globalAlpha = .67;
+    ctx.fillStyle = light;
+    ctx.fillRect(0,H*.48,W,H*.52);
+    ctx.fillStyle = '#ffcb8f';
+    for (let i=0; i<n*5; i++) {
+      const x = random()*W;
+      const radius = R + H*(random()**3)*.245;
+      const y = y0 - Math.sqrt(radius*radius-(x-x0)**2);
+      const q = Math.abs(x/W-.6);
+      ctx.globalAlpha = (.12+.79*random()**4)*Math.max(0,.92-q)*(1-(radius-R)/(.26*H));
+      ctx.fillRect(x,y,unit,unit);
+    }
+    ctx.globalAlpha=1;
+    sky.dataset.ready = "";
+  }
   const spectrum={
     home:['#fff1de','#ffba7d','#fff8ea'],
     projects:['#f5efff','#bfa5ff','#f2ebff'],
@@ -279,7 +329,7 @@
       else a.removeAttribute('aria-current');
     }
     if(home)scene.prepare();
-    skies.show(page);
+    night();
   }
   function finish(dest=target) {
     cancelAnimationFrame(animation);
@@ -294,7 +344,6 @@
     target=null;
     points = []; debris = []; tunnel = [];
     scene.suspend(current!=='home');
-    skies.setRunning(true);
     $('main:not([hidden]) h1').focus({preventScroll:true});
   }
   function draw(t) {
@@ -330,7 +379,6 @@
       if(!incoming && t>(constrained?1.91:1.55)){
         incoming=true;
         scene.suspend(current!=='home');
-        skies.setRunning(true);
       }
       viewport.style.setProperty('--reveal',smooth(1.73,2.22,t));
       viewport.style.setProperty('--letters',smooth(2.113,2.345,t));
@@ -375,7 +423,6 @@
     unit=Math.max(.68,Math.min(1.88,Math.sqrt(Math.max(W,H)/1450)));
     ratio=scaleFor(W,H);
     scene.suspend(true);
-    skies.setRunning(false);
     prepareDestination(dest,'high');
     firstFrame=true; swapped=incoming=false;
     try {
@@ -383,7 +430,7 @@
       // Reuse the disk's measured performance. Under software rendering
       // only the short-lived distortion is sampled at a lower resolution.
       const disk=$('.plasma');
-      constrained=scene.software || (current==='home' ? disk.width < W*ratio*.83 : skies.constrained);
+      constrained=scene.software || (current==='home' ? disk.width < W*ratio*.83 : false);
       buildField();
       resolution(constrained ? Math.min(ratio,Math.sqrt(2030000/(W*H))) : ratio);
       lens.start(W,H,constrained ? Math.min(ratio,Math.sqrt(1250000/(W*H))) : ratio,origin);
@@ -404,7 +451,6 @@
   function prepareDestination(page,priority) {
     if(page===current)return;
     if(page==='home')scene.prepare(priority);
-    else skies.prepare(page,priority);
   }
   document.querySelectorAll('a[data-section]').forEach(a => {
     let timer;
@@ -435,14 +481,13 @@
   }
   window.addEventListener('popstate',historyChange);
   window.addEventListener('hashchange',historyChange);
-  window.addEventListener('resize',()=>{ if (target) finish(); });
+  window.addEventListener('resize',()=>{ if (target) finish(); night(); });
   window.addEventListener('pagehide',()=>{ if (target) finish(); });
   window.addEventListener('passagecontextlost',()=>finish());
   document.addEventListener('visibilitychange',()=>{ if(document.hidden&&target) finish(); });
   document.addEventListener('keydown',e=>{ if(e.key==='Escape' && target) finish(); });
   show(route());
   scene.suspend(current!=='home');
-  skies.setRunning(true);
   // Warm up the two small procedural resources outside the first click.
   const prepare=()=>{ if(scene.moving){ bakeLight(); lens.setup(); } };
   if('requestIdleCallback' in window) requestIdleCallback(prepare,{timeout:1300});

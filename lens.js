@@ -38,42 +38,57 @@ window.createLens = function createLens(output) {
     paint.restore();
   }
 
+  // Paint an absolutely positioned element with the same compositor
+  // transform and local transform origin used by the live scene.
+  function localTransform(element) {
+    const css=getComputedStyle(element);
+    const matrix=new DOMMatrix(css.transform);
+    const [ox,oy]=css.transformOrigin.split(' ').map(parseFloat);
+    paint.translate(element.offsetLeft+ox,element.offsetTop+oy);
+    paint.transform(matrix.a,matrix.b,matrix.c,matrix.d,matrix.e,matrix.f);
+    paint.translate(-ox,-oy);
+  }
   function background() {
-    const scene = $('.horizon');
-    const b = rect(scene);
-    if (scene.naturalWidth) {
-      paint.drawImage(window.platePixels(scene)||scene,
-        b.left,b.top,b.width,b.height);
-      const css = getComputedStyle(scene);
-      function feather(key, x,y, dx,dy) {
-        const f = parseFloat(css.getPropertyValue(key))*.01;
-        if (!f) return;
-        const g = paint.createLinearGradient(x,y,x+dx*f,y+dy*f);
-        g.addColorStop(0,'#030202');
-        g.addColorStop(1,'#03020200');
-        paint.fillStyle = g;
-        paint.fillRect(b.left,b.top,b.width,b.height);
-      }
-      feather('--cover-top', b.left,b.top,0,b.height);
-      feather('--cover-end', b.left,b.bottom,0,-b.height);
-      feather('--cover-left', b.left,b.top,b.width,0);
-    }
-    paint.drawImage($('.stars'),0,0,width,height);
-    if(window.orbitScene.software) {
-      const disk=$('.plasma'), frame=rect(disk);
-      paint.drawImage(disk,frame.x,frame.y,frame.width,frame.height);
-    }
-    const ship = $('.vessel'), hull=ship.querySelector('img');
-    if (!hull.naturalWidth) return;
-    const frame = rect(ship), css = getComputedStyle(ship);
-    const matrix = new DOMMatrix(css.transform);
-    const w = parseFloat(css.width), h = w/2;
+    const world=$('.universe'),scene=$('.horizon'),plate=scene.parentElement;
     paint.save();
-    paint.translate(frame.x+frame.width/2,frame.y+frame.height/2);
-    paint.transform(matrix.a,matrix.b,matrix.c,matrix.d,-w/2,-h/2);
-    paint.drawImage(window.platePixels(hull)||hull,0,0,w,h);
-    paint.drawImage($('.exhaust'),w*.8,-h*.01,w*.9,h*.72);
+    localTransform(world);
+    const w=plate.offsetWidth,h=plate.offsetHeight;
+    const x=plate.offsetLeft-w,y=plate.offsetTop-h/2;
+    if(scene.naturalWidth){
+      paint.drawImage(window.platePixels(scene)||scene,x,y,w,h);
+      const css=getComputedStyle(scene);
+      function feather(key,fx,fy,dx,dy){
+        const f=parseFloat(css.getPropertyValue(key))*.01;
+        if(!f)return;
+        const g=paint.createLinearGradient(fx,fy,fx+dx*f,fy+dy*f);
+        g.addColorStop(0,'#030202');g.addColorStop(1,'#03020200');
+        paint.fillStyle=g;paint.fillRect(x,y,w,h);
+      }
+      feather('--cover-top',x,y,0,h);
+      feather('--cover-end',x,y+h,0,-h);
+      feather('--cover-left',x,y,w,0);
+    }
+    paint.drawImage($('.stars'),0,0,world.clientWidth,world.clientHeight);
+    const disk=$('.plasma');
+    if(scene.naturalWidth&&disk.style.width){
+      window.orbitScene.paintDisk();
+      paint.drawImage(disk,parseFloat(disk.style.left),parseFloat(disk.style.top),parseFloat(disk.style.width),parseFloat(disk.style.height));
+    }
     paint.restore();
+    const ship=$('.vessel'),hull=ship.querySelector('img');
+    if(hull.naturalWidth){
+      paint.save();
+      localTransform(ship);
+      paint.filter=getComputedStyle(hull).filter;
+      paint.drawImage(window.platePixels(hull)||hull,0,0,ship.offsetWidth,ship.offsetHeight);
+      paint.restore();
+    }
+    const shade=paint.createLinearGradient(0,0,0,height*.18);
+    shade.addColorStop(0,'#000000a8');
+    shade.addColorStop(.45,'#00000059');
+    shade.addColorStop(1,'#00000000');
+    paint.fillStyle=shade;
+    paint.fillRect(0,0,width,height*.18);
   }
 
   function imprint() {
@@ -82,7 +97,6 @@ window.createLens = function createLens(output) {
     paint.fillRect(0,0,width,height);
     if ($('.intro').hidden) {
       paint.drawImage($('.night'),0,0,width,height);
-      window.chapterSky.capture(paint);
       words(paint,$('.chapter h1'));
     } else {
       background();

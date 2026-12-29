@@ -1,313 +1,283 @@
-/*
- * Project the front of a tilted, optically thin disk and the lensed view
- * of its far side. Only the emission field evolves. The photographic light
- * envelope, shadow and distant stars stay at their original coordinates.
- */
+/* The hot gas moves along the lensed orbital arcs in the cinematic plate.
+ * The camera geometry and photon shadow remain fixed. The original, sharp
+ * photograph stays beneath the moving pass at the display's resolution. */
 window.createAccretionDisk = function createAccretionDisk(canvas, sky) {
   'use strict';
-  const vertex = `#version 300 es
+  const photo = document.querySelector('.horizon');
+  const imageWidth = 1672, imageHeight = 941;
+  const crop = new Float32Array([0,0,1,1]);
+  const feather = new Float32Array([.00001,.00001,.00001]);
+  let gl, program, tick, pixelScale, cropLocation, featherLocation;
+  let fallback, lost = false, previousTime = 0;
+  let viewWidth=0, viewHeight=0, nativeArea=0, density=1;
+  let budget=2200000, previousFrame=0, sampleSum=0, sampleCount=0, settle=4;
+  let seed=0x5cab723d;
+  const random=()=>((seed=Math.imul(seed,1664525)+1013904223>>>0)/4294967296);
+  const clamp=x=>Math.max(0,Math.min(1,x));
+  const vertex=`#version 300 es
     precision highp float;
     out vec2 uv;
     uniform vec4 crop;
-    void main() {
-      vec2 p = vec2((gl_VertexID << 1) & 2, gl_VertexID & 2);
-      uv = crop.xy+vec2(p.x,1.-p.y)*crop.zw;
-      gl_Position = vec4(p*2.-1.,0.,1.);
+    void main(){
+      vec2 p=vec2((gl_VertexID << 1) & 2, gl_VertexID & 2);
+      uv=crop.xy+vec2(p.x,1.-p.y)*crop.zw;
+      gl_Position=vec4(p*2.-1.,0.,1.);
     }`;
-
-  const fragment = `#version 300 es
+  const fragment=`#version 300 es
     precision highp float;
     in vec2 uv;
     out vec4 result;
-    uniform sampler2D envelope;
-    uniform sampler2D turbulence;
-    uniform float t;
-    uniform float pxRatio;
+    uniform sampler2D plate;
+    uniform sampler2D noiseMap;
+    uniform float t, pixelScale;
     uniform vec3 feather;
-
-    const float TAU = 6.28318530718;
-    const float TILT = .12;
-    const vec2 axis = vec2(.94909,-.31503);
-    const vec2 side = vec2(.31503,.94909);
-    // Turbulent fluctuations in the local comoving frame. The first
-    // coordinate wraps exactly once around each orbit.
-    vec2 sampleGas(vec2 cell) {
-      vec2 field = texture(turbulence,cell*vec2(1.,.43)).rg - .5;
-      vec2 c = cell + vec2(.019*field.y, .008*field.x);
-      vec3 a = texture(turbulence,c).rgb - .5;
-      c.y += .0028 * a.y;
-      vec2 b = texture(turbulence,c*vec2(2.,2.83)).rg - .5;
-      vec2 d = texture(turbulence,(c+vec2(.012*b.x,.0008*b.y))*vec2(5.,4.18)).ba - .5;
-      d *= smoothstep(.44,1.77,pxRatio);
-      float medial = 1.28*a.x + .79*b.x + .56*field.y + .66*d.x;
-      float filaments = max(0., .72*a.z+1.6*b.y+1.13*d.y);
-      return vec2(medial,filaments*filaments);
+    const vec2 size=vec2(1672.,941.);
+    const float PI=3.14159265359;
+    // The top and bottom lensed images have slightly different apparent
+    // centres. These were fitted to the sharp innermost photon arcs.
+    vec3 rotateSample(vec2 p,vec2 origin,float a){
+      vec2 q=p-origin;
+      float c=cos(a), s=sin(a);
+      vec2 ray=origin+vec2(c*q.x-s*q.y,s*q.x+c*q.y);
+      // Reflected coordinates maintain a continuous direction of flow even
+      // where the wide plate runs off screen.
+      vec2 tex=1.-abs(1.-mod(ray/size,2.));
+      return texture(plate,tex).rgb;
     }
-
-    // Re-seed two out-of-phase parcels so Keplerian shear never winds
-    // the same eddy indefinitely, even in a tab left open for hours.
-    vec2 plasma(float phi,float lane,float angularSpeed) {
-      const float period = 16.;
-      float phase = fract(t/period);
-      float b = fract(phase+.5);
-      float f = .5-.5*cos(phase*TAU);
-      vec2 parcel0 = vec2((phi - (phase-.5)*period*angularSpeed)/TAU, lane);
-      vec2 parcel1 = vec2((phi - (b-.5)*period*angularSpeed)/TAU+.437, lane+.351);
-      return mix(sampleGas(parcel1), sampleGas(parcel0), f)* (1.+.85*f*(1.-f));
+    float luminance(vec3 c){return dot(c,vec3(.50,.42,.08));}
+    float ribbon(vec2 p,float time,float shift){
+      // Correlated radial structure stretches along the orbit, with the
+      // radius-dependent differential rotation of accreting gas.
+      vec2 coordinate=p+vec2(time+shift,0.);
+      float broad=texture(noiseMap,coordinate*vec2(.51,.46)).r;
+      float strand=texture(noiseMap,coordinate*vec2(1.37,1.81)).g;
+      float fine=texture(noiseMap,coordinate*vec2(2.31,4.27)).b;
+      fine=mix(.5,fine,smoothstep(.64,1.75,pixelScale));
+      return (broad-.5)*.35+(strand-.5)*.28+(fine-.5)*.15;
     }
-
-    void main() {
-      vec2 p = (uv*vec2(1672.,941.)-vec2(1162.,462.))/282.;
-      float x = dot(p,axis);
-      float y = dot(p,side);
-      // The reference camera sees the circular rim at a slight eccentricity.
-      float lens = length(p*vec2(1.009,.987));
-      float zone = smoothstep(.966,1.019,lens)*(1.-smoothstep(1.095,1.86,lens));
-      float width = .294 + .123*smoothstep(.42,1.62,abs(x));
-      float band = .26 - .092*smoothstep(.26,1.68,abs(x));
-      float front = 1.-smoothstep(.032, width, abs(y-band));
-      front *= 1.-smoothstep(3.43,4.29,abs(x));
-      // The near stream occludes the receding side at both crossings.
-      float visibility = smoothstep(.11,.54,abs(y-band));
-      zone *= mix(.13,1.,visibility);
-      if (zone+front < .001) { result=vec4(0.); return; }
-
-      vec3 plate = texture(envelope,uv).rgb;
-      float radiance = dot(plate,vec3(.39,.46,.15));
-      float dust = smoothstep(.042,.29,radiance);
-      if (dust<.001) { result=vec4(0.); return; }
-
-      vec2 flux=vec2(0.);
-      if (front>.001) {
-        // Ray-plane intersection, rotating the camera around the projected
-        // major axis. The near side crosses in front of the central shadow.
-        float z = (y-.012)/TILT;
-        vec3 world = vec3(x,z*TILT,z*sqrt(1.-TILT*TILT));
-        float r = max(1.18,length(world));
-        float phi = atan(x,max(.01,z));
-        float omega = .059*pow(2./r,1.5);
-        // Keep the high altitude layers optically thin.
-        float lane = r*.0205 + y*.011;
-        vec2 surface = plasma(phi,lane,omega);
-        flux += front*surface * (.62+.38*smoothstep(.095,.21,y));
-      }
-      if (zone>.001 && front < .995) {
-        // Far-side rings appear curved above and below the shadow.
-        float phi = atan(y,x);
-        float lane = .246*(lens-1.) + .009*sin(2.*phi) +.004*sin(5.*phi);
-        float omega = -.064*pow(1./max(1.,lens),1.75);
-        vec2 arcs = plasma(phi,lane,omega);
-        flux += zone*(1.-front)*arcs*.82;
-      }
-      // One transparent pass models self-absorption, hot knots and filaments.
-      // Keep fine static detail even when effects run at reduced resolution.
-      float heat = flux.x*.78 + .62*flux.y;
-      float exposure = dust * (1.-.38*smoothstep(.77,1.,radiance));
-      float density = min(.76,abs(heat)*exposure*1.19);
-      vec3 hot = mix(vec3(1.,.48,.145),vec3(1.,.947,.79),
-             smoothstep(.04,.84,radiance+.4*flux.y+.14*zone));
-      vec3 cold = plate*vec3(.54,.32,.16);
-      vec3 color = heat > 0. ? hot : cold;
-      float edge = clamp(uv.y/feather.x,0.,1.)*clamp((1.-uv.y)/feather.y,0.,1.)*clamp(uv.x/feather.z,0.,1.);
-      result = vec4(color*density,density)*edge;
+    void main(){
+      vec2 p=uv*size;
+      vec3 original=texture(plate,uv).rgb;
+      float lumin=luminance(original);
+      float emission=smoothstep(.011,.14,lumin)*smoothstep(.0,.085,original.r-original.b);
+      if(emission<.003 || p.x<405.){result=vec4(0.);return;}
+      float top=1.-smoothstep(471.,545.,p.y);
+      vec2 origin=vec2(1771.,mix(436.,497.,top));
+      vec2 radial=p-origin;
+      float radius=length(radial), angle=atan(radial.y,radial.x);
+      float omega=pow(430./max(radius,370.),1.52);
+      float plane=abs(p.y-506.);
+      float planeWeight=1.-smoothstep(16.,65.,plane);
+      float shadow=smoothstep(363.,383.,radius);
+      float arc=(1.-planeWeight)*shadow;
+      // Two advection parcels return to their source at different times.
+      // The cosine weights are zero at each parcel's wrapping point.
+      const float period=8.0;
+      float phase=fract(t/period), other=fract(phase+.5);
+      float weight=.5-.5*cos(phase*2.*PI);
+      float amplitude=.156*omega;
+      float bend=mix(.84,1.,top);
+      vec3 a=rotateSample(p,origin,(phase-.5)*amplitude*bend);
+      vec3 b=rotateSample(p,origin,(other-.5)*amplitude*bend);
+      vec3 movedArc=mix(b,a,weight);
+      // The near side of the disk is an almost edge-on plane. Follow its
+      // flux tangentially and keep its thickness and intersection fixed.
+      float speed=35.+22.*smoothstep(690.,1350.,p.x);
+      vec3 nearA=texture(plate,vec2(clamp((p.x+(phase-.5)*speed)/1672.,0.,1.),uv.y)).rgb;
+      vec3 nearB=texture(plate,vec2(clamp((p.x+(other-.5)*speed)/1672.,0.,1.),uv.y)).rgb;
+      vec3 nearStream=mix(nearB,nearA,weight);
+      vec3 moving=mix(movedArc,nearStream,planeWeight);
+      // The same noise coordinates follow the arc or equatorial flow. Fine
+      // fibres exist at the native pixel grid rather than in a stretched GIF.
+      vec2 orbit=vec2(angle/(2.*PI),radius/1330.);
+      vec2 equator=vec2(p.x/1500.,(p.y-506.)/1130.);
+      float turbulence=mix(ribbon(orbit,t*.009*omega,0.),ribbon(equator,t*.010,.6),planeWeight);
+      float knots=sin(angle*22.+radius*.033-t*1.17*omega)*.5+
+                  sin(angle*49.-radius*.051-t*.94*omega)*.23;
+      float heat=turbulence*.54+knots*.10*(1.-planeWeight);
+      float mask=emission*max(planeWeight,arc)*smoothstep(460.,720.,p.x);
+      // Preserve the photographed envelope near the photon orbit and in the
+      // bright narrow equator. Flow changes texture, never the shadow shape.
+      moving=mix(original,moving,.76*max(planeWeight,arc));
+      moving*=1.+heat;
+      float opacity=mix(.56,.81,smoothstep(.62,1.7,pixelScale))*mask;
+      float edge=clamp(uv.y/feather.x,0.,1.)*clamp((1.-uv.y)/feather.y,0.,1.)*clamp(uv.x/feather.z,0.,1.);
+      result=vec4(clamp(moving,0.,1.)*opacity,opacity)*edge;
     }`;
 
-  let seed = 0x9ea17;
-  const rand = () => (seed = Math.imul(seed,1664525) + 1013904223 >>> 0) / 4294967296;
-  let gl, program, tick, pixels, fallback, lost = false;
-  function compile(p, type, src) {
-    const shader = gl.createShader(type);
-    gl.shaderSource(shader,src);
+  function compile(type, source) {
+    const shader=gl.createShader(type);
+    gl.shaderSource(shader,source);
     gl.compileShader(shader);
-    if (!gl.getShaderParameter(shader,gl.COMPILE_STATUS)) throw Error(gl.getShaderInfoLog(shader));
-    gl.attachShader(p,shader);
+    if(!gl.getShaderParameter(shader,gl.COMPILE_STATUS))throw Error(gl.getShaderInfoLog(shader));
+    gl.attachShader(program,shader);
     gl.deleteShader(shader);
   }
-
-  function createProgram(fs) {
-    const p = gl.createProgram();
-    compile(p,gl.VERTEX_SHADER,vertex);
-    compile(p,gl.FRAGMENT_SHADER,fs);
-    gl.linkProgram(p);
-    if (!gl.getProgramParameter(p,gl.LINK_STATUS)) throw Error(gl.getProgramInfoLog(p));
-    gl.useProgram(p);
-    gl.uniform1i(gl.getUniformLocation(p,'envelope'),0);
-    gl.uniform1i(gl.getUniformLocation(p,'turbulence'),1);
-    return p;
-  }
   function setup() {
-    program = createProgram(fragment);
+    program=gl.createProgram();
+    compile(gl.VERTEX_SHADER,vertex);
+    compile(gl.FRAGMENT_SHADER,fragment);
+    gl.linkProgram(program);
+    if(!gl.getProgramParameter(program,gl.LINK_STATUS))throw Error(gl.getProgramInfoLog(program));
     gl.useProgram(program);
-    tick = gl.getUniformLocation(program, 't');
-    pixels = gl.getUniformLocation(program, 'pxRatio');
-    gl.disable(gl.DEPTH_TEST);
-    gl.disable(gl.BLEND);
-    const repeat = gl.REPEAT, clamp = gl.CLAMP_TO_EDGE;
-    const noise = new Uint8Array(32*256*4);
-    for(let i=0;i<noise.length;i++) noise[i]=Math.floor(rand()*256);
-    for (let i=0;i<2;i++) {
+    tick=gl.getUniformLocation(program,'t');
+    pixelScale=gl.getUniformLocation(program,'pixelScale');
+    cropLocation=gl.getUniformLocation(program,'crop');
+    featherLocation=gl.getUniformLocation(program,'feather');
+    gl.uniform1i(gl.getUniformLocation(program,'plate'),0);
+    gl.uniform1i(gl.getUniformLocation(program,'noiseMap'),1);
+    const noise=new Uint8Array(64*512*4);
+    for(let i=0;i<noise.length;i++)noise[i]=Math.floor(random()*256);
+    for(let i=0;i<2;i++){
       gl.activeTexture(gl.TEXTURE0+i);
       gl.bindTexture(gl.TEXTURE_2D,gl.createTexture());
-      gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S,i===1?repeat:clamp);
-      gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T,i===1?repeat:clamp);
-      gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER,gl.LINEAR);
-      gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER,gl.LINEAR);
-      if (i===1) gl.texImage2D(gl.TEXTURE_2D,0,gl.RGBA,32,256,0,gl.RGBA,gl.UNSIGNED_BYTE,noise);
+      const wrap=i?gl.REPEAT:gl.CLAMP_TO_EDGE;
+      gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_WRAP_S,wrap);
+      gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_WRAP_T,wrap);
+      gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_MIN_FILTER,gl.LINEAR);
+      gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_MAG_FILTER,gl.LINEAR);
+      if(i)gl.texImage2D(gl.TEXTURE_2D,0,gl.RGBA,64,512,0,gl.RGBA,gl.UNSIGNED_BYTE,noise);
       else gl.texImage2D(gl.TEXTURE_2D,0,gl.RGBA,gl.RGBA,gl.UNSIGNED_BYTE,sky);
     }
-    canvas.hidden = false;
+    gl.disable(gl.BLEND);
+    gl.disable(gl.DEPTH_TEST);
   }
 
-  // Light arcs are also projected in camera coordinates when the
-  // hardware cannot sustain fragment shading. The inclination on the near
-  // side is identical to that of the WebGL renderer.
-  function createFallback() {
-    if (fallback) return;
-    if (gl) {
-      const replacement = document.createElement('canvas');
-      replacement.className = canvas.className;
-      const previous = canvas;
-      canvas.replaceWith(replacement);
-      canvas = replacement;
-      gl = null;
-      previous.width = previous.height = 1;
+  // On devices without WebGL use the same fitted orbital trajectories.
+  // The actual radiance in the plate gates each luminous filament so the
+  // fallback never draws a mechanical ring over empty space or the shadow.
+  function createFallback(){
+    if(fallback)return;
+    if(gl){
+      const old=canvas;
+      canvas=document.createElement('canvas');
+      canvas.className=old.className;
+      old.replaceWith(canvas);
+      old.width=old.height=1;
+      gl=null;
     }
-    const ctx = canvas.getContext('2d',{alpha:true});
-    const particles = [];
-    // Orbital segments are seeded only once. Their angular velocities
-    // are functions of radius, rather than synchronized keyframes.
-    for (let i=0;i<2140;i++) {
-      const ring = i<835;
-      const r = ring ? 284+Math.pow(rand(),1.42)*128 : 341+Math.pow(rand(),1.42)*815;
-      const rate = ring ? -.064*Math.pow(282/r,1.75) : -.059*Math.pow(564/r,1.5);
-      const n = Math.pow(rand(),3);
-      particles.push({ring, r, rate, a: rand()*Math.PI*2,
-        length: (.022+rand()*.138), width:.53+rand()**1.5*2.7, depth:rand()*8-4,
-        glow:.13+n*.50, phase:rand()*Math.PI*2, bright:rand()>.42});
+    const ctx=canvas.getContext('2d',{alpha:true});
+    if(!ctx){fallback=()=>{};return;}
+    const field=document.createElement('canvas');
+    field.width=418;field.height=235;
+    const map=field.getContext('2d',{willReadFrequently:true});
+    map.drawImage(sky,0,0,418,235);
+    const colors=map.getImageData(0,0,418,235).data;
+    function intensity(x,y){
+      const ix=Math.floor(x/4), iy=Math.floor(y/4);
+      if(ix<0||ix>=418||iy<0||iy>=235)return 0;
+      const i=(iy*418+ix)*4;
+      const warmth=Math.max(0,colors[i]-colors[i+2])/255;
+      return warmth*colors[i]/255;
     }
-    const clamp = x=>Math.max(0,Math.min(x,1));
-    fallback = (time) => {
+    const fibres=[];
+    for(let i=0;i<1850;i++){
+      const ring=i<1500;
+      const radius=382+random()**1.15*510;
+      const top=random()>.48;
+      fibres.push({ring,top,radius,rate:.025*(430/radius)**1.5,
+        angle:(top?-1:1)*(1.56+random()*1.7),phase:random()*Math.PI*2,
+        x:680+random()*940,y:506+(random()-.5)*72,
+        width:.48+random()*1.05, length:5+random()**1.4*27,
+        alpha:.08+random()**2*.24});
+    }
+    fallback=(time)=>{
       const w=canvas.width/crop[2],h=canvas.height/crop[3];
-      ctx.setTransform(w/1672,0,0,h/941,-crop[0]*w,-crop[1]*h);
-      ctx.clearRect(0,0,1672,941);
-      ctx.translate(1162,462);
-      ctx.rotate(-.3205);
-      ctx.lineCap = 'round';
-      for(const p of particles) {
-        const a=p.a+time*p.rate, r=p.r, s=Math.sin(a);
-        if (!p.ring && s<.08) continue;
-        const x = r*Math.cos(a);
-        const y = r*s * (p.ring?1:.12)+p.depth;
-        const xp = 1162 + .94909*x+.31503*y, yp=462-.31503*x+.94909*y;
-        if (xp>1740 || yp>1010 || yp < -70) continue;
-        const skirt = 73-25*clamp((Math.abs(x)-66)/406);
-        const fade = p.ring ? clamp((Math.abs(y-skirt)-34)/95)*(1-(r-284)/134) :
-          clamp(1-Math.abs(y-skirt)/73)*clamp((s-.08)*3)*clamp((1150+x)/280);
-        const edge=clamp(yp/(941*fadeEdges[0]))*clamp((941-yp)/(941*fadeEdges[1]))*
-                   clamp(xp/(1672*fadeEdges[2]));
-        if (fade*edge<.028) continue;
-        ctx.globalAlpha = Math.min(1,p.glow*fade*edge*(.79+.41*Math.sin(time*1.13+p.phase)));
-        ctx.lineWidth = p.width;
-        ctx.strokeStyle = p.bright?'#ffebc5':'#aa531d';
-        ctx.beginPath();
-        ctx.ellipse(0,p.depth,r,r*(p.ring?1:.12),0,a-p.length*.5,a+p.length*.5);
-        ctx.stroke();
+      ctx.setTransform(w/imageWidth,0,0,h/imageHeight,-crop[0]*w,-crop[1]*h);
+      ctx.clearRect(0,0,imageWidth,imageHeight);
+      ctx.lineCap='round';
+      ctx.strokeStyle='#ffcb73';
+      for(const f of fibres){
+        let x,y,bx,by;
+        if(f.ring){
+          const a=f.angle-time*f.rate,cy=f.top?497:436;
+          x=1771+f.radius*Math.cos(a);y=cy+f.radius*Math.sin(a);
+          const b=a-f.length/f.radius;
+          bx=1771+f.radius*Math.cos(b);by=cy+f.radius*Math.sin(b);
+          if((f.top&&y>484)||(!f.top&&y<536))continue;
+        }else{
+          x=680+((f.x-680-time*8)%940+940)%940;y=f.y;bx=x-f.length;by=y;
+        }
+        const visibility=Math.min(intensity(x,y),intensity(bx,by));
+        if(visibility<.025)continue;
+        const edge=clamp(y/(941*feather[0]))*clamp((941-y)/(941*feather[1]))*clamp(x/(1672*feather[2]));
+        ctx.globalAlpha=f.alpha*visibility*edge*(.75+.25*Math.sin(time+f.phase));
+        ctx.lineWidth=f.width;
+        ctx.beginPath();ctx.moveTo(x,y);ctx.lineTo(bx,by);ctx.stroke();
       }
+      ctx.globalAlpha=1;
     };
   }
-  // The centered panorama can be over twice as wide as a phone screen.
-  // Compute rays only for the visible rectangle. The texture and all
-  // orbital coordinates still use the complete camera frame.
-  const photo=document.querySelector('.horizon');
-  const crop=new Float32Array([0,0,1,1]);
-  let fadeEdges=[.00001,.00001,.00001];
-  let budget=1350000, nativeArea=0, limited=false;
-  let previousTime=0,previousFrame=0,measure=0,samples=0,settle=2;
-  let viewWidth=0,viewHeight=0,ratio=1;
-  function allocate() {
+  function allocate(){
     const target=fallback?1250000:budget;
-    const density=ratio*Math.sqrt(Math.min(1,target/nativeArea));
-    const w=Math.max(1,Math.round(viewWidth*density));
-    const h=Math.max(1,Math.round(viewHeight*density));
-    if(canvas.width!==w)canvas.width=w;
-    if(canvas.height!==h)canvas.height=h;
-    if(gl && !lost){
-      gl.viewport(0,0,w,h);
-      gl.uniform1f(pixels,w/(crop[2]*1672));
-      gl.uniform3fv(gl.getUniformLocation(program,'feather'),fadeEdges);
-      gl.uniform4fv(gl.getUniformLocation(program,'crop'),crop);
+    const d=density*Math.sqrt(Math.min(1,target/nativeArea));
+    canvas.width=Math.max(1,Math.round(viewWidth*d));
+    canvas.height=Math.max(1,Math.round(viewHeight*d));
+    if(gl&&!lost){
+      gl.viewport(0,0,canvas.width,canvas.height);
+      gl.uniform1f(pixelScale,canvas.width/(crop[2]*imageWidth));
+      gl.uniform4fv(cropLocation,crop);
+      gl.uniform3fv(featherLocation,feather);
     }
   }
-  function resize() {
-    const scene=photo.getBoundingClientRect();
-    const viewport=canvas.parentElement.getBoundingClientRect();
-    if(!scene.width || !scene.height || !viewport.width || !viewport.height)return;
-    const left=Math.max(viewport.left,scene.left);
-    const top=Math.max(viewport.top,scene.top);
-    viewWidth=Math.min(scene.right,viewport.right)-left;
-    viewHeight=Math.min(scene.bottom,viewport.bottom)-top;
-    crop[0]=(left-scene.left)/scene.width;
-    crop[1]=(top-scene.top)/scene.height;
-    crop[2]=viewWidth/scene.width;
-    crop[3]=viewHeight/scene.height;
+  function resize(){
+    const world=canvas.parentElement, plate=photo.parentElement;
+    const width=plate.offsetWidth,height=plate.offsetHeight;
+    const x=plate.offsetLeft-width,y=plate.offsetTop-height/2;
+    if(!width||!height||!world.clientWidth||!world.clientHeight)return;
+    // Use untransformed layout coordinates. The entire overscanned world is
+    // rotated later by the compositor, without resizing either GPU surface.
+    const left=Math.max(0,x+width*.236),top=Math.max(0,y);
+    viewWidth=Math.min(x+width,world.clientWidth)-left;
+    viewHeight=Math.min(y+height,world.clientHeight)-top;
+    if(viewWidth<=0||viewHeight<=0)return;
+    crop[0]=(left-x)/width;crop[1]=(top-y)/height;
+    crop[2]=viewWidth/width;crop[3]=viewHeight/height;
     const style=getComputedStyle(photo);
-    fadeEdges=['--cover-top','--cover-end','--cover-left'].map(k=>Math.max(.00001,parseFloat(style.getPropertyValue(k))*.01||0));
-    ratio=Math.min(devicePixelRatio||1,5120/viewWidth,5120/viewHeight);
-    nativeArea=viewWidth*viewHeight*ratio*ratio;
-    Object.assign(canvas.style,{left:(left-viewport.left)+'px',top:(top-viewport.top)+'px',
-      width:viewWidth+'px',height:viewHeight+'px',transform:'none'});
-    previousFrame=samples=measure=0;
-    settle=2;
+    ['--cover-top','--cover-end','--cover-left'].forEach((key,i)=>{
+      feather[i]=Math.max(.00001,parseFloat(style.getPropertyValue(key))*.01||0);
+    });
+    density=Math.min(devicePixelRatio||1,5120/viewWidth,5120/viewHeight);
+    nativeArea=viewWidth*viewHeight*density*density;
+    Object.assign(canvas.style,{left:left+'px',top:top+'px',width:viewWidth+'px',height:viewHeight+'px',transform:'none'});
+    previousFrame=sampleSum=sampleCount=0;settle=4;
     allocate();
   }
-  function calibrate(now) {
-    const dt=now-previousFrame;
-    previousFrame=now;
-    if(dt<5 || dt>180)return;
+  function calibrate(now){
+    const elapsed=now-previousFrame;previousFrame=now;
+    if(elapsed<5||elapsed>250)return;
     if(settle){settle--;return;}
-    measure+=dt;
-    if(++samples<13)return;
-    const frame=measure/samples;
-    samples=measure=0;
+    sampleSum+=elapsed;
+    if(++sampleCount<16)return;
+    const frame=sampleSum/sampleCount;
+    sampleSum=sampleCount=0;
     const current=Math.min(nativeArea,budget);
     let next=current;
-    if(frame>43 && current>566000){
-      next=Math.max(560000,Math.floor(current*31/frame));
-      limited=true;
-    } else if(frame<24 && current<nativeArea && !limited){
-      next=Math.min(nativeArea,Math.floor(current*1.52));
-    }
-    if(Math.abs(next-current)>current*.035){
-      budget=next;settle=3;allocate();
-    }
+    if(frame>39&&current>530000)next=Math.max(520000,Math.floor(current*29/frame));
+    else if(frame<21.5&&current<nativeArea)next=Math.min(nativeArea,Math.floor(current*1.32));
+    if(Math.abs(next-current)>current*.045){budget=next;settle=6;allocate();}
   }
-  function draw(time,now) {
+  function draw(time,now){
     previousTime=time;
-    if(lost || !nativeArea)return;
+    if(lost||!nativeArea)return;
     if(fallback){fallback(time);return;}
     if(now)calibrate(now);
-    gl.uniform1f(tick,time%16);
+    gl.uniform1f(tick,time%4096);
     gl.drawArrays(gl.TRIANGLES,0,3);
   }
-  try {
-    gl = canvas.getContext('webgl2',{alpha:true, depth:false, stencil:false,
-      antialias:false, powerPreference:'default', premultipliedAlpha:true});
-    if (gl) setup();
-    else createFallback();
-  } catch (error) {
-    if (error.name !== 'SecurityError') console.warn('Using the Canvas renderer.', error);
+  try{
+    gl=canvas.getContext('webgl2',{alpha:true,depth:false,stencil:false,antialias:false,powerPreference:'default',premultipliedAlpha:true});
+    if(gl)setup();else createFallback();
+  }catch(error){
+    console.warn('Using the Canvas disk renderer.',error);
     createFallback();
   }
-  if (gl) {
-    canvas.addEventListener('webglcontextlost',(e)=>{
-      e.preventDefault();
-      if (!fallback) lost=true;
-    });
+  if(gl){
+    canvas.addEventListener('webglcontextlost',event=>{event.preventDefault();lost=true;});
     canvas.addEventListener('webglcontextrestored',()=>{
-      if (fallback) return;
-      try { setup(); } catch { createFallback(); }
-      lost=false; resize(); draw(previousTime);
+      try{setup();}catch{createFallback();}
+      lost=false;resize();draw(previousTime);
     });
   }
-  return {resize,draw,get software() { return !!fallback; }};
+  return {resize,draw,get software(){return !!fallback;}};
 };

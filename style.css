@@ -49,15 +49,18 @@ button:focus-visible, a:focus-visible {
 }
 ::selection { color: #120800; background: #ffce9d }
 .viewport {
-  /* All desktop positions are relative to the 1672 by 941 composition. */
+  /* Anchor the edge of the panoramic plate at the right side of the window. */
   --unit: min(1vw, 1.91vh);
   --pad: max(3.8vw, env(safe-area-inset-left));
-  --width: min(max(100vw, 177.778vh), 121vw, 205vh);
-  --left: max(calc(69.5vw + (var(--width) - 100vw) * .16), calc(100vw - var(--width) * .305));
-  --top: 49%;
-  --ship-x: 90.85%;
-  --ship-y: 69.5%;
-  --ship-w: calc(6.12 * var(--unit));
+  --width: min(max(100vw, 177.778vh), 205vh);
+  --overscan: 6vh;
+  --plate-right: calc(100% - 1vh);
+  --top: 50%;
+  --control-x: 94%;
+  --control-y: 49%;
+  --ship-x: 59%;
+  --ship-y: 77%;
+  --ship-w: min(19vh, 12vw);
   --cover-top: 0%;
   --cover-left: 0%;
   --cover-end: 0%;
@@ -82,13 +85,19 @@ button:focus-visible, a:focus-visible {
   pointer-events: none;
 }
 .space { z-index: -1; user-select: none; background: #030202 }
+.universe {
+  position: absolute; inset: calc(-1 * var(--overscan));
+  transform-origin: 96% 52%;
+  will-change: transform;
+  pointer-events: none;
+}
 .sky,.plasma {
   position: absolute;
   top: var(--top);
-  left: var(--left);
-  width: var(--width);
+  left: var(--plate-right);
+  width: calc(var(--width) + 2.7 * var(--overscan));
   aspect-ratio: 16 / 9;
-  transform: translate(-69.5%, -49%);
+  transform: translate(-100%, -50%);
   pointer-events: none;
 }
 img[data-src]:not([src]) { visibility: hidden }
@@ -96,8 +105,8 @@ img[data-src]:not([src]) { visibility: hidden }
 .plasma { height: auto; display: block }
 .space::after {
   content: "";
-  height: 16%;
-  background: linear-gradient(180deg, rgb(0 0 0 / 43%), rgb(0 0 0 / 23%) 45%, transparent);
+  height: 18%;
+  background: linear-gradient(180deg, rgb(0 0 0 / 66%), rgb(0 0 0 / 35%) 45%, transparent);
 }
 .vessel {
   position: absolute;
@@ -108,14 +117,9 @@ img[data-src]:not([src]) { visibility: hidden }
   transform: translate(-50%, -50%);
   transform-origin: 55% 48%;
   will-change: transform;
-  aspect-ratio: 2;
+  aspect-ratio: 1;
 }
-.vessel img { display: block; width: 100%; height: auto; filter: brightness(.84) contrast(1.08) }
-.exhaust {
-  display: block; position: absolute;
-  left: 80%; top: -1%; width: 90%; height: 72%;
-  pointer-events: none;
-}
+.vessel img { display: block; width: 100%; height: auto; filter: brightness(.74) contrast(1.09) }
 header {
   position: absolute;
   z-index: 2;
@@ -140,7 +144,7 @@ nav {
   display: flex;
   align-items: center;
   gap: clamp(1.2rem, 3.25vw, 8rem);
-  text-shadow: 0 1px 5px #000b;
+  text-shadow: 0 1px 6px #000e, 0 0 14px #0009;
 }
 nav a {
   display: inline-flex;
@@ -214,9 +218,9 @@ h1 span:last-child { margin-left: -.065em; transform: scaleX(1.048) }
 .label { position: relative; margin-bottom: .24em; font-size: 1.055em }
 .motion-control {
   position: absolute;
-  left: var(--left);
-  top: var(--top);
-  width: calc(.24 * var(--width));
+  left: var(--control-x);
+  top: var(--control-y);
+  width: min(29vh, 22vw);
   aspect-ratio: 1;
   transform: translate(-50%, -50%);
   display: grid; place-items: center;
@@ -234,37 +238,31 @@ h1 span:last-child { margin-left: -.065em; transform: scaleX(1.048) }
 .motion-control:focus-visible .motion-icon, .motion-control[data-feedback] .motion-icon { opacity: 1 }
 .motion-control .play, .motion-control[data-stopped] .pause { display: none }
 .motion-control[data-stopped] .play { display: block }
-.chapter, .cosmos, .night, .passage, .passage canvas {
+.chapter, .night, .passage, .passage canvas {
   position: absolute;
   inset: 0;
   width: 100%;
   height: 100%;
 }
 .chapter {
-  display: flex;
-  flex-direction: column;
-  justify-content: center;
-  align-items: flex-start;
-  padding: 2vh 0 0 var(--pad);
-  background: #010101;
+  display: grid;
+  place-items: center;
+  align-content: center;
+  background: #020202;
 }
-.cosmos { pointer-events: none; user-select: none; overflow: hidden }
-.globe, .flux, .emission { position: absolute; display: block }
-.emission { mix-blend-mode: screen }
-[data-page="projects"] .emission { mix-blend-mode: normal }
-[data-page="projects"] .cosmos::after { content: ""; position: absolute; inset: 0 0 auto; height: 17%; background: linear-gradient(#000a, transparent) }
-.motion-control { z-index: 1 }
-.viewport[data-page="contact"] .chapter h1 { font-size: min(8.95vw, 17vh) }
+.night { pointer-events: none }
 .chapter h1 {
   position: relative;
   width: max-content;
-  font-size: min(10.85vw, 19.5vh);
+  font-size: min(13.6vw, 22vh);
   line-height: 1.16;
   font-weight: 525;
   letter-spacing: -.055em;
-  margin-left: -.067em;
+  margin-right: .055em;
   white-space: nowrap;
 }
+.motion-control { z-index: 1 }
+.viewport[data-page]:not([data-page="home"]) .motion-control { display: none }
 .back {
   position: relative;
   margin-top: clamp(2.1rem, 6.35vh, 7rem);
@@ -289,8 +287,9 @@ nav [aria-current="page"]::after { transform: scaleX(1) }
   .sky { mask-image: linear-gradient(to right, transparent, black 17%) }
   .viewport {
     --cover-left: 17%;
-    --ship-x: calc(var(--left) + 41vh);
-    --ship-y: 74%;
+    --ship-x: calc(100vw - 69vh);
+    --ship-y: 77%;
+    --ship-w: 20vh;
     --links: clamp(.9375rem, 3vh, 2.2rem);
     --small: clamp(1rem, 3.25vh, 2.5rem);
   }
@@ -299,22 +298,20 @@ nav [aria-current="page"]::after { transform: scaleX(1) }
 @media (max-aspect-ratio: 149/100) {
   .sky { mask-image: linear-gradient(180deg, transparent, #000 var(--cover-top), #000 calc(100% - var(--cover-end)), transparent) }
   .viewport {
-    --top: 51%;
-    --cover-top: 13%;
-    --cover-end: 10%;
+    --top: 50%;
     --hero-y: 46%;
-    --ship-x: 89%;
-    --ship-y: 76%;
-    --ship-w: 7.6vw;
+    --ship-x: 55%;
+    --ship-y: 82%;
+    --ship-w: min(19vh, 16vw);
     --links: max(1rem, 1.75vw);
     --small: max(1.125rem, 2.1vw);
   }
 }
 @media (max-aspect-ratio: 110/100) {
   .viewport {
-    --width: min(156vw, 139vh);
-    --left: 66vw;
-    --top: 63.5%;
+    --width: max(145vw, 114vh);
+    --top: 65%;
+    --control-y: 64%;
     --cover-top: 15%;
     --cover-end: 4%;
     --hero-y: 31%;
@@ -322,9 +319,9 @@ nav [aria-current="page"]::after { transform: scaleX(1) }
     --size: 12.5vw;
     --small: max(1.0625rem, 2.55vw);
     --links: max(1rem, 2.18vw);
-    --ship-w: 10vw;
-    --ship-x: 83%;
-    --ship-y: 86%;
+    --ship-w: min(20vw, 16vh);
+    --ship-x: 45%;
+    --ship-y: 84%;
   }
   header { right: var(--pad); top: max(4vh, env(safe-area-inset-top)) }
   .brand { width: max(3rem, 7.5vw) }
@@ -332,23 +329,24 @@ nav [aria-current="page"]::after { transform: scaleX(1) }
   .orbit { width: max(2.8rem, 6vw) }
 }
 @media (min-aspect-ratio: 4/5) and (max-aspect-ratio: 11/10) and (max-width: 740px) {
-  .viewport { --left: 72vw; --top: 66.5%; --hero-y: 32%; --ship-x: 87% }
+  .viewport { --top: 66.5%; --control-y: 66%; --hero-y: 32%; --ship-x: 42% }
   .intro .label { text-shadow: 0 1px 5px #000, 0 0 10px #000 }
 }
 @media (max-aspect-ratio: 4/5) {
   .viewport {
-    --width: min(max(224vw, 1.02 * 100vh), 119vh);
-    --left: max(53.5vw, calc(100vw - var(--width) * .305 + 1px));
+    --width: max(180vw, 108vh);
     --top: 71.8%;
+    --control-y: 71%;
+    --overscan: 4.5vh;
     --hero-y: 29%;
     --cover-top: 18%;
     --cover-end: 7%;
     --size: min(21vw, 10.4vh);
     --small: clamp(1.06rem, 4.45vw, 2.5vh);
     --links: clamp(.92rem, 3.95vw, 2.4vh);
-    --ship-x: 79%;
-    --ship-y: 90%;
-    --ship-w: clamp(3.9rem, 16vw, 10vh);
+    --ship-x: 25%;
+    --ship-y: 87%;
+    --ship-w: min(28vw, 14vh);
     --pad: max(5.5vw, env(safe-area-inset-left));
   }
   header { align-items: center; top: max(3.6vh, env(safe-area-inset-top)) }
@@ -370,15 +368,9 @@ nav [aria-current="page"]::after { transform: scaleX(1) }
   .orbit { width: 2.4rem; border-width: 1.35px }
   .explore { margin-top: .96rem; gap: .82rem; padding: 0 }
 }
-@media (max-aspect-ratio: 104/100) {
-  .chapter { justify-content: flex-start; padding-top: 16vh; padding-top: 16dvh }
-  .chapter h1 { font-size: min(17vw, 12.6vh) }
-  .viewport[data-page="contact"] .chapter h1 { font-size: min(15vw, 12.6vh) }
-  .back { margin-top: min(3vh, 3rem); padding: 0 }
-}
 @media (max-aspect-ratio: 4/5) {
-  .chapter h1 { font-size: min(19.4vw, 13vh) }
-  .viewport[data-page="contact"] .chapter h1 { font-size: min(18.5vw, 12.6vh) }
+  .chapter h1 { font-size: min(17vw, 11vh) }
+  .back { margin-top: 2rem; padding: 0 }
 }
 @media (prefers-reduced-motion: reduce) {
   *, *::before, *::after { transition-duration: 0s !important }
