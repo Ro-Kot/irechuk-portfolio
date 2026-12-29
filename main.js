@@ -5,9 +5,6 @@
   const toggle = $('.motion-control');
   const starfield = $('.stars');
   const ship = $('.vessel');
-  const universe = $('.universe');
-  const plate = $('.sky');
-  let orbit;
   const picture = $('.horizon');
   // The light flow is independent of the spacecraft orbit.
   const diskRate = 1.36;
@@ -65,25 +62,13 @@
     window.drawStarfield(starfield, picture);
   }
 
-  // The camera is fixed. The ship follows a slowly contracting projected
-  // ellipse around the black hole and rotates in its own local frame.
-  function orbitGeometry() {
-    const left=plate.offsetLeft-plate.offsetWidth,top=plate.offsetTop-plate.offsetHeight/2;
-    const holeX=universe.offsetLeft+left+plate.offsetWidth*1771/1672;
-    const holeY=universe.offsetTop+top+plate.offsetHeight*477/941;
-    const x=ship.offsetLeft-holeX,y=(ship.offsetTop-holeY)/.56;
-    orbit={radius:Math.hypot(x,y),angle:Math.atan2(y,x),x,y};
-  }
+  // Keep the spacecraft in the same part of the frame. Only its own
+  // rotation and tiny station-keeping movements are animated.
   function flight(t) {
-    if(!orbit)return;
-    const advance=.25*Math.atan(t/39)+.009*Math.sin(t*.038);
-    const contraction=1-.12*(1-Math.exp(-t/92));
-    const angle=orbit.angle-advance,r=orbit.radius*contraction;
-    const dx=r*Math.cos(angle)-orbit.x;
-    const dy=(r*Math.sin(angle)-orbit.y)*.56;
-    const spin=-1.05*t-.3*Math.sin(t*.13);
-    const scale=1-.065*(1-Math.exp(-t/85));
-    ship.style.transform='translate3d(calc(-50% + '+dx+'px),calc(-50% + '+dy+'px),0) rotate('+spin+'deg) scale('+scale+')';
+    const driftX=.65*Math.sin(t*.30), driftY=.82*Math.sin(t*.37+.2);
+    const spin=-.58*t+.34*Math.sin(t*.29);
+    const rock=.55*Math.sin(t*.31+.4);
+    ship.style.transform='translate3d(calc(-50% + '+driftX+'%),calc(-50% + '+driftY+'%),0) rotate('+spin+'deg) rotateY('+rock+'deg)';
   }
 
   function resize() {
@@ -92,7 +77,6 @@
     needsResize=false;
     stars();
     if (disk) { disk.resize(); disk.draw(time*diskRate); }
-    orbitGeometry();
     flight(time);
   }
   function frame(now) {
@@ -163,7 +147,6 @@
     if (disk || !window.createAccretionDisk || !picture.naturalWidth) return;
     disk = window.createAccretionDisk($('.plasma'),texture);
     disk.resize();
-    orbitGeometry();
     flight(time);
     disk.draw(time*diskRate);
     picture.setAttribute('data-ready','');
