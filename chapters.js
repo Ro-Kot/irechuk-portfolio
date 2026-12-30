@@ -23,21 +23,34 @@
     element('h3',heading,body);
     element('p',description,body);
   }
-  function present(){
+  let entrance;
+  function present(direction=0){
     if(active==='contact')signal.stop();
     if(!dialog.open)dialog.showModal();
     dialog.scrollTop=0;
     $('#detail-title').focus({preventScroll:true});sync();
-    if(motion.moving&&body.animate)body.animate([{opacity:.3,transform:'translateY(6px)'},{opacity:1,transform:'none'}],{duration:225,easing:'ease-out'});
+    entrance?.cancel();
+    if(motion.moving&&body.animate){
+      const start=direction?`translateX(${direction*22}px)`:'translateY(6px)';
+      entrance=body.animate([{opacity:.3,transform:start},{opacity:1,transform:'none'}],{duration:225,easing:'ease-out'});
+    }
   }
   // A single native dialog keeps Escape, tab order and return focus predictable.
   let selected=-1,fromPractice=false;
   const linearArrow='<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.45" aria-hidden="true"><path d="M2 12h19m-8-8 8 8-8 8"/></svg>';
   function openRelative(offset){
     const projects=data.projects;
-    project(projects[(selected+offset+projects.length)%projects.length],fromPractice);
+    project(projects[(selected+offset+projects.length)%projects.length],fromPractice,offset);
   }
-  function project(p,practice=false){
+  function project(p,practice=false,direction=0){
+    // One browser history entry per visit, even after many swipes.
+    if(!practice&&p.id){
+      const hash='#projects/'+p.id;
+      if(location.hash!==hash){
+        if(location.hash.startsWith('#projects/'))history.replaceState(history.state,'',hash);
+        else history.pushState({fromList:true},'',hash);
+      }
+    }
     content(p.title,p.tools);
     selected=data.projects.indexOf(p);fromPractice=practice;
     if(practice){
@@ -46,7 +59,25 @@
       back.onclick=()=>info('practice');body.prepend(back);
     }
     text('Задача',p.summary);text('Как устроено',p.method);text('Результат',p.result);
-    if(p.url)external('Код на GitHub',p.url,body);
+    const actions=element('div','',body);
+    actions.className='case-actions';
+    if(p.url)external('Код на GitHub',p.url,actions);
+    if(p.id&&location.protocol!=='file:'){
+      const link=element('button','Скопировать ссылку',actions);
+      link.insertAdjacentHTML('beforeend',copy);
+      const note=element('p','',body);
+      note.setAttribute('role','status');
+      link.onclick=async()=>{
+        const url=new URL(location.pathname,location.origin);
+        url.hash='projects/'+p.id;
+        try{
+          await navigator.clipboard.writeText(url.href);
+          note.textContent='Ссылка скопирована';
+        }catch{
+          note.textContent=url.href;
+        }
+      };
+    }
     if(data.projects.length>1){
       const controls=element('div','',body);
       controls.className='pager';
@@ -59,10 +90,29 @@
       const next=element('button','Следующий проект',controls);
       next.insertAdjacentHTML('beforeend',linearArrow);next.onclick=()=>openRelative(1);
     }
-    present();
+    present(direction);
   }
+  // Accept one horizontal gesture per card. Native vertical scrolling,
+  // links, text selection and two-finger zoom stay with the browser.
+  let swipe;
+  body.addEventListener('touchstart',e=>{
+    swipe=null;
+    if(selected<0||data.projects.length<2||e.touches.length!==1||
+       e.target.closest('a,button')||window.visualViewport?.scale>1)return;
+    const {clientX:x,clientY:y}=e.touches[0];
+    swipe={x,y,when:e.timeStamp,top:dialog.scrollTop,index:selected};
+  },{passive:true});
+  body.addEventListener('touchcancel',()=>{swipe=null},{passive:true});
+  body.addEventListener('touchend',e=>{
+    const start=swipe;
+    swipe=null;
+    if(!start||start.index!==selected||e.touches.length||e.timeStamp-start.when>750||
+       Math.abs(start.top-dialog.scrollTop)>5||!window.getSelection().isCollapsed)return;
+    const dx=e.changedTouches[0].clientX-start.x,dy=e.changedTouches[0].clientY-start.y;
+    if(Math.abs(dx)>Math.max(46,Math.abs(dy)*1.8))openRelative(dx<0?1:-1);
+  },{passive:true});
   dialog.addEventListener('keydown',e=>{
-    if(selected<0||e.ctrlKey||e.altKey||e.metaKey||e.shiftKey)return;
+    if(selected<0||data.projects.length<2||e.ctrlKey||e.altKey||e.metaKey||e.shiftKey)return;
     if(e.key==='ArrowLeft'||e.key==='ArrowRight'){
       e.preventDefault();openRelative(e.key==='ArrowLeft'?-1:1);
     }
@@ -116,7 +166,23 @@
     const r=dialog.getBoundingClientRect();
     if(e.clientX<r.left||e.clientX>r.right||e.clientY<r.top||e.clientY>r.bottom)dialog.close();
   });
-  dialog.addEventListener('close',sync);
+  function syncProject(){
+    if(active!=='projects')return;
+    const projectIndex=data.projects.findIndex(p=>p.id&&location.hash==='#projects/'+p.id);
+    if(projectIndex<0){
+      if(dialog.open)dialog.close();
+      return;
+    }
+    if(dialog.open&&selected===projectIndex)return;
+    if(!dialog.open)document.querySelectorAll('.project-list button')[projectIndex].focus({preventScroll:true});
+    project(data.projects[projectIndex]);
+  }
+  dialog.addEventListener('close',()=>{
+    sync();
+    if(dialog.open||active!=='projects'||!location.hash.startsWith('#projects/'))return;
+    if(history.state?.fromList)history.back();
+    else history.replaceState(null,'','#projects');
+  });
   let clipboardRun=0,clearFeedback;
   const radio='<svg viewBox="0 0 32 32" stroke="currentColor" fill="none" stroke-width="1.7" aria-hidden="true"><circle cx="16" cy="16" r="2" fill="currentColor"/><path d="M11 11q-5 5 0 10m10-10q5 5 0 10M7 7q-9 9 0 18M25 7q9 9 0 18"/></svg>';
   function satellite(name,icon,href){
@@ -168,7 +234,7 @@
     dl.download=cv.download;dl.setAttribute('aria-label','Скачать резюме в PDF');
     dl.removeAttribute('target');
   }
-  let active='home',current,travel,arriving;
+  let active='home',current,departing=false;
   function warm(page,priority='high'){
     const el=pages.find(e=>e.dataset.view===page);
     if(!el)return;
@@ -179,7 +245,7 @@
     });
   }
   function sync(){
-    const moving=motion.moving&&!document.hidden&&!dialog.open&&!travel;
+    const moving=motion.moving&&!document.hidden&&!dialog.open&&!departing;
     pause.hidden=active==='home';
     for (const page of pages)page.classList.toggle('drift',page===current&&moving);
     pause.setAttribute('aria-label',motion.moving?'Приостановить анимацию':'Запустить анимацию');
@@ -204,21 +270,17 @@
     $('.motion-control').click();sync();
   };
   document.addEventListener('keydown',e=>{
+    if($('.viewport').inert)return;
     if(e.code==='Space'&&!e.repeat&&!e.altKey&&!e.ctrlKey&&!e.metaKey&&!dialog.open&&!pause.hidden&&
       (e.target===document.body||e.target.matches('main h1'))){
       e.preventDefault();pause.click();
     }
     if(e.key==='Escape'){
-      if(travel)travel.finish();
-      else if(active==='contact')signal.stop();
+      if(active==='contact')signal.stop();
     }
   });
   matchMedia('(prefers-reduced-motion:reduce)').addEventListener('change',()=>{signal.stop();sync()});
-  document.addEventListener('visibilitychange',()=>{
-    if(document.hidden&&travel)travel.finish();
-
-    sync();
-  });
+  document.addEventListener('visibilitychange',sync);
   const frame=$('.portrait-frame');
   const fine=matchMedia('(min-aspect-ratio:11/10) and (hover:hover) and (pointer:fine) and (prefers-reduced-motion:no-preference)');
   let tick=0,x=0,y=0;
@@ -231,7 +293,7 @@
     });
   }
   $('.about').addEventListener('pointermove',e=>{
-    if(fine.matches&&motion.moving&&!travel&&!dialog.open)lean((e.clientX/innerWidth-.5)*12,(e.clientY/innerHeight-.5)*8);
+    if(fine.matches&&motion.moving&&!departing&&!dialog.open)lean((e.clientX/innerWidth-.5)*12,(e.clientY/innerHeight-.5)*8);
   });
   $('.about').addEventListener('pointerleave',()=>{if(x||y)lean(0,0)});
   let scheduled=0;
@@ -248,32 +310,16 @@
       const sky=current?.querySelector('.dust');
       if(sky)sky.width=sky.height=1;
     }
-    active=page;warm(page);
+    departing=false;active=page;warm(page);
     for(const el of pages)el.hidden=el.dataset.view!==page;
     current=pages.find(el=>!el.hidden);
     if(current)current.scrollTop=0;
     layout();sync();
     return current?.querySelector('h1');
   }
-  const keyframes={projects:'translateY(3%)',about:'scale(1.05)',contact:'translateX(3%)'};
-  window.chapters={show,warm,get travelling(){return !!travel},
-    cancelTravel(){
-      if(arriving){arriving.cancel();arriving=null}
-      if(!travel)return;
-      travel.onfinish=null;travel.cancel();travel=null;sync();
-    },
-    travel(dest,finish){
-      if(!current?.animate){finish();return}
-      const outward=dest==='home'?'scale(.97)':'scale(1.045)';
-      travel=current.animate([{opacity:1,transform:'none'},{opacity:0,transform:outward}],
-        {duration:340,easing:'cubic-bezier(.5,0,.9,.65)',fill:'forwards'});
-      sync();
-      travel.onfinish=()=>{
-        travel.cancel();travel=null;finish();
-        const el=current||$('.intro');
-        arriving=el.animate([{opacity:0,...(current?{transform:keyframes[dest]}:{})},{opacity:1,...(current?{transform:'none'}:{})}],
-          {duration:540,easing:'cubic-bezier(.16,.76,.32,1)'});
-      };
-    }
+  window.chapters={show,warm,syncProject,
+    dismiss(){if(dialog.open)dialog.close()},
+    depart(){departing=true;if(active==='contact')signal.stop();sync()},
+    resume(){departing=false;sync()}
   };
 })();

@@ -8,7 +8,7 @@
   const movie = $('.shot video');
   const stars = $('.stars');
   let playing = !reduce.matches;
-  let suspended = ['#projects','#about','#contact'].includes(location.hash);
+  let suspended = ['#projects','#about','#contact'].includes(location.hash.split('/')[0]);
   let resized = 0, iconTimer, request = 0;
   let dirty = true, retryStandard = false;
   let resizeTimer;

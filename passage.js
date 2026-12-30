@@ -264,7 +264,11 @@
 
   let current = 'home', animation = 0, target = null;
   let startTime, swapped, firstFrame, previousTick, compensation;
-  const route=()=>labels.has(location.hash.slice(1)) ? location.hash.slice(1) : 'home';
+  function route(){
+    const hash=location.hash.slice(1);
+    if(hash.startsWith('projects/'))return 'projects';
+    return labels.has(hash)?hash:'home';
+  }
 
   function show(page) {
     const home=page==='home';
@@ -276,13 +280,27 @@
       if (a.dataset.section===page) a.setAttribute('aria-current','page');
       else a.removeAttribute('aria-current');
     }
-    if(home)scene.prepare();
+    if(home){
+      scene.prepare();
+      warmLens();
+    }
 
+  }
+  // Interior pages stay live during the pull. Only the home scene needs
+  // a sampled lens texture, so section hops can use the compositor.
+  let hop=false, outgoing=null;
+  function releasePage(){
+    if(!outgoing)return;
+    outgoing.style.removeProperty('transform');
+    outgoing.style.removeProperty('transform-origin');
+    outgoing=null;
   }
   function finish(dest=target) {
     cancelAnimationFrame(animation);
     if (!dest) return;
+    releasePage();
     if(current!==dest) show(dest);
+    else if(hop) pages.resume();
     lens.release();
     overlay.hidden=true;
     canvas.width=canvas.height=1;
@@ -293,6 +311,7 @@
     points = []; debris = []; tunnel = [];
     scene.suspend(current!=='home');
     $('main:not([hidden]) h1').focus({preventScroll:true});
+    pages.syncProject();
   }
   function draw(t) {
     const travel=smooth(.41,1.076,t);
@@ -302,12 +321,30 @@
     const fall=reach*clamp((t-.134)/.835)**2.82+r*1.08;
     g.clearRect(0,0,W,H);
     if (t<.942) {
-      lens.alpha(smooth(.028,.155,t));
-      lens.draw(x,y,r,fall);
+      if(hop){
+        // Sweep darkness in from the periphery without shrinking the
+        // landscape into a visible rectangular card.
+        const edge=reach*(1.46-1.42*smooth(.12,.95,t));
+        if(edge<reach*1.45){
+          const shade=g.createRadialGradient(x,y,Math.max(0,edge-reach*.45),x,y,edge);
+          shade.addColorStop(0,'rgba(0,0,0,0)');
+          shade.addColorStop(1,'#000');
+          g.fillStyle=shade;
+          g.fillRect(0,0,W,H);
+        }
+        const pull=smooth(.15,1.04,t)**2;
+        const scale=1-.86*pull;
+        outgoing.style.transform=`translate3d(${x-origin.x}px,${y-origin.y}px,0) rotate(${-8*pull}deg) scale(${scale})`;
+        viewport.style.setProperty('--reveal',1-smooth(.16,.65,t));
+      }else{
+        lens.alpha(smooth(.028,.155,t));
+        lens.draw(x,y,r,fall);
+      }
     } else if(!swapped) {
+      releasePage();
       lens.release();
       show(target);
-      setType();
+      if(!hop)setType();
       swapped=true;
     }
     if(t>.72) {
@@ -324,9 +361,15 @@
     if (swapped) {
       // Start motion as soon as the arriving world becomes visible, even
       // while the last letters are condensing out of the stellar field.
-      if(!incoming && t>(constrained?1.91:1.55)){
+      if(!incoming && t>(hop?1.16:constrained?1.91:1.55)){
         incoming=true;
         scene.suspend(current!=='home');
+      }
+      if(hop){
+        const reveal=smooth(1.42,2.12,t);
+        viewport.style.setProperty('--reveal',reveal);
+        viewport.style.setProperty('--letters',reveal);
+        return;
       }
       viewport.style.setProperty('--reveal',smooth(1.73,2.22,t));
       viewport.style.setProperty('--letters',smooth(2.113,2.345,t));
@@ -343,10 +386,10 @@
     }
     // Keep a first-use texture upload from skipping the horizon crossing.
     // A long wait never holds the user in the animation indefinitely.
-    if(now-previousTick>85 && now-previousTick<600 && !incoming)
+    if(!hop && now-previousTick>85 && now-previousTick<600 && !incoming)
       compensation=Math.min(260,compensation+now-previousTick-65);
     previousTick=now;
-    const t=(now-startTime-compensation)*.001;
+    const t=(now-startTime-compensation)*(hop ? .002 : .001);
     if(t>=2.36 || document.hidden || !scene.moving) {
       finish();
       return;
@@ -360,15 +403,10 @@
     }
   }
   function open(dest,point) {
-    pages.cancelTravel();
     if (target) { finish(dest); return; }
     if (current===dest) return;
     if (!scene.moving || document.hidden || !g) { finish(dest); return; }
-    if(current!=='home'){
-      prepareDestination(dest,'high');
-      pages.travel(dest,()=>finish(dest));
-      return;
-    }
+    hop=current!=='home';
     target=dest;
     W=innerWidth; H=innerHeight; diagonal=Math.hypot(W,H);
     origin=point||{x:W*.5,y:H*.5};
@@ -385,8 +423,16 @@
       constrained=W*H*ratio*ratio>3000000 || (navigator.deviceMemory||8)<=4;
       buildField();
       resolution(constrained ? Math.min(ratio,Math.sqrt(2030000/(W*H))) : ratio);
-      lens.start(W,H,constrained ? Math.min(ratio,Math.sqrt(1250000/(W*H))) : ratio,origin);
-      lens.alpha(0);
+      if(hop){
+        $('.lens').hidden=true;
+        outgoing=$('.chapter:not([hidden]) :is(.project-layout,.bio,.contact-copy)');
+        const box=outgoing.getBoundingClientRect();
+        outgoing.style.transformOrigin=`${origin.x-box.left}px ${origin.y-box.top}px`;
+        pages.depart();
+      }else{
+        lens.start(W,H,constrained ? Math.min(ratio,Math.sqrt(1250000/(W*H))) : ratio,origin);
+        lens.alpha(0);
+      }
       viewport.inert=true;
       overlay.hidden=false;
       animation=requestAnimationFrame(tick);
@@ -420,7 +466,7 @@
       if(e.defaultPrevented || e.button || e.ctrlKey || e.shiftKey || e.altKey || e.metaKey) return;
       e.preventDefault();
       const page=a.dataset.section;
-      if (target || (page===current && !pages.travelling)) return;
+      if (target || page===current) return;
       const origin=e.detail ? {x:e.clientX,y:e.clientY} : center(a.querySelector('.orbit') || a);
       history.pushState(null,'',a.getAttribute('href'));
       open(page,origin);
@@ -429,6 +475,8 @@
   function historyChange() {
     const page=route();
     if (target===page) return;
+    if (!target && current===page){pages.syncProject();return}
+    pages.dismiss();
     const button=page==='home'?$('.brand'):nav.find(a=>a.dataset.section===page);
     open(page,button && button.getClientRects().length ? center(button) : null);
   }
@@ -439,10 +487,23 @@
   window.addEventListener('passagecontextlost',()=>finish());
   document.addEventListener('visibilitychange',()=>{ if(document.hidden&&target) finish(); });
   document.addEventListener('keydown',e=>{ if(e.key==='Escape' && target) finish(); });
+  // A direct visit to an inner section doesn't need a WebGL context.
+  // Compile the lens only on home, outside its initial rendering frame.
+  let lensReady=false;
+  function warmLens(){
+    if(lensReady||!scene.moving||document.hidden)return;
+    const prepare=()=>{
+      if(lensReady||!scene.moving||current!=='home'||document.hidden)return;
+      lens.setup();
+      lensReady=true;
+    };
+    if('requestIdleCallback' in window)requestIdleCallback(prepare,{timeout:1300});
+    else setTimeout(prepare,350);
+  }
   show(route());
+  pages.syncProject();
   scene.suspend(current!=='home');
-  // Warm up the two small procedural resources outside the first click.
-  const prepare=()=>{ if(scene.moving){ bakeLight(); lens.setup(); } };
-  if('requestIdleCallback' in window) requestIdleCallback(prepare,{timeout:1300});
-  else setTimeout(prepare,350);
+  const prepareLight=()=>{if(scene.moving&&!document.hidden)bakeLight()};
+  if('requestIdleCallback' in window)requestIdleCallback(prepareLight,{timeout:1300});
+  else setTimeout(prepareLight,350);
 })();

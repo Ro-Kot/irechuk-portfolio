@@ -691,3 +691,8 @@ nav [aria-current="page"]::after { transform: scaleX(1) }
  .about .bio{width:auto;padding-top:58px}
  .about .portrait-frame{flex-basis:132px}
 }
+
+.detail-copy .case-actions{display:flex;flex-wrap:wrap;align-items:center;gap:0 1.4em;margin-top:.85em}
+.detail-copy .case-actions :is(a,button){font:500 .9em/1.35 Montserrat,Arial;margin:0;min-height:44px}
+.case-actions+ [role=status]{font-size:.84em;color:var(--gold);overflow-wrap:anywhere;user-select:all}
+.case-actions~.pager{margin-top:.8em}
