@@ -48,6 +48,8 @@ window.createLens = function createLens(output) {
     }
     const ship=$('.vessel'), hull=rect(ship);
     paint.drawImage(ship,hull.left,hull.top,hull.width,hull.height);
+    const traffic=$('.traffic'), area=rect(traffic);
+    paint.drawImage(traffic,area.left,area.top,area.width,area.height);
     paint.drawImage($('.stars'),0,0,width,height);
     if(width/height<=1.1) {
       paint.save();

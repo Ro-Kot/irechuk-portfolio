@@ -22,12 +22,15 @@
       !!movie.canPlayType('video/mp4; codecs="avc1.640033"');
   }
   const diskLoop=window.createDiskLoop(movie,sync);
+  const traffic=window.createTraffic($('.traffic'));
   let ship, raf=0, epoch=0, elapsed=0, lastDraw=0;
   function frame(now){
     raf=requestAnimationFrame(frame);
     if(now-lastDraw<1000/30-1)return;
     lastDraw=now;
-    ship.render(elapsed+(now-epoch)/1000);
+    const time=elapsed+(now-epoch)/1000;
+    ship.render(time);
+    traffic.render(time);
   }
   function motion(run){
     // Use active time, independent of the video decoder and its loop.
@@ -65,7 +68,10 @@
     window.drawStarfield(stars,poster);
     if(!ship)ship=window.createVessel($('.vessel'));
     ship.layout();
-    ship.render(elapsed+(raf?(performance.now()-epoch)/1000:0));
+    const time=elapsed+(raf?(performance.now()-epoch)/1000:0);
+    ship.render(time);
+    traffic.layout();
+    if(time>0)traffic.render(time);
     dirty=false;
   }
   document.addEventListener('restorevessel',()=>{ship=null;resize();});
