@@ -6,21 +6,51 @@ window.createTraffic = function createTraffic(canvas) {
   const clamp=x=>Math.max(0,Math.min(1,x));
   const smooth=x=>clamp(x)**2*(3-2*clamp(x));
   const jump=.39, after=.36;
-  // Flight start, direction, time under local thrust, bearings (wide / tall),
-  // range in hull-canvas widths, transverse drift, point brightness.
-  const routes=[
-    [-3.6, 1, 7.6, 193, 265, 1.17, .08, 1],
-    [ 1.1,-1, 9.5, 151, 313, 1.02,-.06, .86],
-    [ 6.7, 1, 9.1, 223, 284, 1.15,-.09, .83],
-    [11.4,-1, 8.6, 183, 250, 1.34, .10, 1],
-    [16.9, 1, 7.2, 132,  14,  .91, .05, .91],
-    [21.1,-1,10.3, 210, 275, 1.26,-.11, .8],
-    [26.7, 1, 9.9, 172, 300, 1.41, .07, .96],
-    [32.1,-1, 8.3, 233, 337, 1.05, .06, .83],
-    [37.3, 1, 8.1, 202, 255, 1.30,-.10, .9],
-    [42.8,-1, 9.8, 159, 288, 1.12,-.05, .95]
-  ];
-  let radius,unit,left,top,width,height,paths=[];
+  const random=(min,max)=>min+Math.random()*(max-min);
+  const capacity=4, paths=[], bearings=[];
+  let radius,unit,left,top,width,height,next=0,last=-1;
+  // Store the relative bearing so resizing never rolls a new trip.
+  function project(p){
+    const lane=bearings[Math.floor(p.course*bearings.length)];
+    p.dx=lane.dx;p.dy=lane.dy;
+    p.reach=Math.min(p.range,lane.available*.82);
+    p.jumpLength=radius*Math.min(.71,lane.available-p.reach);
+  }
+  function launch(start){
+    // Avoid stacking several lights on the same approach.
+    let course=0,best=-1;
+    for(let i=0;i<12;i++){
+      const candidate=Math.random();
+      let gap=1;
+      for(const path of paths)gap=Math.min(gap,Math.abs(path.course-candidate));
+      if(gap>best){best=gap;course=candidate}
+      if(gap>.15)break;
+    }
+    const p={start,course,direction:Math.random()<.5?1:-1,
+      duration:random(7,12),range:random(.93,1.56),
+      bend:random(-.11,.11),energy:random(.77,1.04)};
+    project(p);
+    paths.push(p);
+    const roll=Math.random();
+    if(roll<.15){
+      // Occasionally let every outstanding flight finish before the next one.
+      next=Math.max(...paths.map(f=>f.start+f.duration+jump+after))+random(1.3,5.5);
+    }else{
+      next=start+(roll<.52?random(.55,2.6):random(2.6,7.8));
+    }
+  }
+  function advance(time){
+    if(last<0||time<last||time-last>20){
+      paths.length=0;
+      launch(time-random(1.6,4.6));
+    }
+    last=time;
+    for(let i=paths.length-1;i>=0;i--){
+      const p=paths[i];
+      if(time>=p.start+p.duration+jump+after)paths.splice(i,1);
+    }
+    if(time>=next&&paths.length<capacity)launch(time);
+  }
   function layout(){
     const hull=document.querySelector('.vessel');
     const shot=hull.parentElement.getBoundingClientRect();
@@ -32,20 +62,24 @@ window.createTraffic = function createTraffic(canvas) {
     unit=Math.max(.87,Math.min(2.6,radius/171));
     const tall=cx<radius*1.72;
     let x0=0,x1=0,y0=0,y1=0;
-    paths=routes.map(([start,direction,duration,wide,narrow,range,bend,energy])=>{
-      const a=(tall?narrow:wide)*Math.PI/180;
+    bearings.length=0;
+    // Measure the usable arc once per layout, including clearance for jumps.
+    for(let deg=tall?225:83;deg<=(tall?385:261);deg+=.5){
+      const a=deg*Math.PI/180;
       const dx=Math.cos(a),dy=Math.sin(a);
       // Keep local flight in the dark gap between disk, station and text.
       const limitX=dx<0?(cx-(tall?9:Math.min(W*.30,cx-radius*.97)))/-dx:(W-cx-8)/dx;
       const limitY=dy<0?(cy-H*.534)/-dy:(H*(tall?.87:.973)-cy)/dy;
       const available=Math.min(limitX,limitY)/radius;
-      const reach=Math.min(range,available*.82);
+      if(available<.68)continue;
+      bearings.push({dx,dy,available});
+      const reach=Math.min(1.56,available*.82);
       const jumpLength=radius*Math.min(.71,available-reach);
       const far=reach*radius+jumpLength;
       x0=Math.min(x0,dx*far);x1=Math.max(x1,dx*far);
       y0=Math.min(y0,dy*far);y1=Math.max(y1,dy*far);
-      return {start,direction,duration,dx,dy,reach,jumpLength,bend,energy};
-    }).filter(p=>p.reach>.49);
+    }
+    if(bearings.length)paths.forEach(project);
     const pad=Math.ceil(.17*radius+22*unit);
     const x=Math.max(0,Math.floor(cx+x0-pad)),y=Math.max(0,Math.floor(cy+y0-pad));
     width=Math.min(W,Math.ceil(cx+x1+pad))-x;
@@ -75,18 +109,19 @@ window.createTraffic = function createTraffic(canvas) {
   }
   // Erase only the previous points and their wakes. Clear all rectangles
   // before drawing to avoid punching holes where two routes intersect.
-  const dirty=new Float64Array(routes.length*4);
+  const dirty=new Float64Array(capacity*4);
   let dirtyCount=0;
   function render(time){
     for(let i=0;i<dirtyCount;i+=4){
       ctx.clearRect(dirty[i],dirty[i+1],dirty[i+2],dirty[i+3]);
     }
     dirtyCount=0;
+    if(!bearings.length)return;
+    advance(time);
     // Match the sub-pixel bob of the docking hub, without sampling WebGL.
     const bx=radius*.0108*Math.sin(time*.38),by=radius*.0076*Math.sin(time*.44);
     for(const p of paths){
-      const age=((time-p.start)%52+52)%52;
-      if(age>p.duration+jump+after)continue;
+      const age=time-p.start;
       const t=p.direction===1?age:p.duration+jump+after-age;
       const u=clamp(t/p.duration),v=t-p.duration;
       const local=u*(.26+.74*u);
