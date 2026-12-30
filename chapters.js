@@ -235,11 +235,16 @@
     dl.removeAttribute('target');
   }
   let active='home',current,departing=false;
+  for(const image of document.querySelectorAll('.chapter img[data-src]:not(#earth)')){
+    image.addEventListener('load',()=>image.parentElement.classList.add('loaded'));
+    image.addEventListener('error',()=>image.removeAttribute('src'),{once:true});
+  }
+  window.addEventListener('online',()=>warm(active));
   function warm(page,priority='high'){
     const el=pages.find(e=>e.dataset.view===page);
     if(!el)return;
     el.querySelectorAll('img[data-src]').forEach(img=>{
-      img.fetchPriority=priority;
+      if(priority==='high'||!img.hasAttribute('src'))img.fetchPriority=priority;
       if(img.id==='earth')signal.load();
       else if(!img.hasAttribute('src'))img.src=img.dataset.src;
     });
@@ -256,11 +261,15 @@
     if(active==='contact'){signal.place();return}
     const sky=current?.querySelector('.dust');
     if(!sky)return;
-    const dpr=Math.min(devicePixelRatio,2,3840/sky.clientWidth);
-    const w=sky.width=Math.ceil(sky.clientWidth*dpr),h=sky.height=Math.ceil(sky.clientHeight*dpr);
+    const width=sky.clientWidth,height=sky.clientHeight;
+    if(!width||!height)return;
+    const dpr=Math.min(devicePixelRatio,2,3840/width,3840/height);
+    const w=Math.ceil(width*dpr),h=Math.ceil(height*dpr);
+    if(w===sky.width&&h===sky.height)return;
+    sky.width=w;sky.height=h;
     const ctx=sky.getContext('2d');let seed=234;
     const rand=()=>((seed=Math.imul(seed,16807)>>>0)/4294967296);
-    for(let i=0;i<sky.clientWidth*.55;i++){
+    for(let i=0;i<width*.55;i++){
       ctx.fillStyle='rgba(255,235,215,'+(rand()**3*.62+.06)+')';
       const r=(rand()**3*1.1+.45)*dpr;ctx.fillRect(rand()*w,rand()*h,r,r);
     }

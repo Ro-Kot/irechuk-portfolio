@@ -21,16 +21,33 @@ function radius(w,h){
 }
 // Size the map for the projected diameter at peak zoom. Upgrade on resize,
 // but never fetch a second, smaller asset if the larger texture is resident.
+const failedMaps=new Set();
 function load(){
  const pixels=radius(innerWidth,innerHeight)*2.16*devicePixelRatio;
- const small=earth.dataset.smallSrc;
+ const {smallSrc:small,src:large}=earth.dataset;
+ const current=earth.getAttribute('src');
  const low=small&&(pixels<=2048||navigator.connection?.saveData);
- if(!earth.hasAttribute('src')){
-   earth.src=low?small:earth.dataset.src;
- }else if(!low&&small&&earth.getAttribute('src')===small){
-   earth.src=earth.dataset.src;
- }
+ if(current&&!failedMaps.has(current)&&(current===large||low))return;
+ const preferred=low?[small,large]:[large,small];
+ const next=preferred.find(url=>url&&!failedMaps.has(url));
+ if(next&&next!==current)earth.src=next;
 }
+earth.addEventListener('load',async()=>{
+ // With decoding=async the load event can precede the first paint.
+ try{await earth.decode()}catch{}
+ if(earth.complete&&earth.naturalWidth)scene.classList.add('mapped');
+});
+earth.addEventListener('error',()=>{
+ scene.classList.remove('mapped');
+ failedMaps.add(earth.getAttribute('src'));
+ load();
+});
+window.addEventListener('online',()=>{
+ if(!failedMaps.size)return;
+ failedMaps.clear();
+ if(earth.complete&&!earth.naturalWidth)earth.removeAttribute('src');
+ if(!scene.hidden)load();
+});
 function place(){
  if(scene.hidden)return;
  W=scene.clientWidth;H=scene.clientHeight;compact=phone.matches;
@@ -45,6 +62,10 @@ function place(){
  T=project(city.lat,city.lon);
  const left=C.x-1.24*R, top=C.y-1.24*R;
  Object.assign(earth.style,{width:2*R+'px',left:left+'px',top:top+'px',transformOrigin:(T.x-left)+'px '+(T.y-top)+'px'});
+ // Retain a dim atmospheric rim while the first map is in flight.
+ scene.style.setProperty('--earth-r',R+'px');
+ scene.style.setProperty('--earth-x',C.x+'px');
+ scene.style.setProperty('--earth-y',C.y+'px');
  const sky=prepare($('#stars'));let state=172356;
  const random=()=>((state=Math.imul(state,16807)>>>0)/4294967296);
  for(let i=0;i<W*H/1650;i++){

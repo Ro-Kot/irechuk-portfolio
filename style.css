@@ -696,3 +696,10 @@ nav [aria-current="page"]::after { transform: scaleX(1) }
 .detail-copy .case-actions :is(a,button){font:500 .9em/1.35 Montserrat,Arial;margin:0;min-height:44px}
 .case-actions+ [role=status]{font-size:.84em;color:var(--gold);overflow-wrap:anywhere;user-select:all}
 .case-actions~.pager{margin-top:.8em}
+
+/* The map and its fallback share the projected centre and radius. */
+.reach:not(.mapped) .scenery{
+  background:radial-gradient(circle var(--earth-r) at var(--earth-x) var(--earth-y),
+    #010206 72%,#06101c 94%,#192434 98%,#9e896f 99.7%,#f3d9b8 99.9%,#bca07724 100.3%,transparent 103%)
+}
+.reach:not(.mapped) #earth,.chapter :is(.ridge,.portrait):not(.loaded){visibility:hidden}
